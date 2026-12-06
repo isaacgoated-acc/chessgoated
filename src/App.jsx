@@ -19,7 +19,32 @@ const bots = [
 ];
 const rankTiers = [{name:"Fresh Pawn",min:0},{name:"Board Walker",min:200},{name:"Fork Finder",min:400},{name:"Club Grinder",min:600},{name:"Tactical Threat",min:800},{name:"Candidate Master",min:1000},{name:"FIDE Master",min:1200},{name:"International Master",min:1400},{name:"Grandmaster",min:1600},{name:"Super GM",min:1800},{name:"Engine Killer",min:2000},{name:"4D Tactician",min:2200},{name:"Board Oracle",min:2400},{name:"Stockfish's Nightmare",min:2600},{name:"Chess Demigod",min:2800},{name:"The 64-Square Sovereign",min:3000},{name:"Omniscient Tactician",min:3200},{name:"Certified Goat",min:3400},{name:"isaac.. goated?",min:3600}];
 const getRank = elo => [...rankTiers].reverse().find(rank => (elo||0)>=rank.min) || rankTiers[0];
-const randomBotNames = ["KnightRider_42","PawnStorm","BishopBop","RookRocket","CheckmateMilo","QueenOfChaos","ForkWizard","CastleCrusher","PixelPawn","EnPassantEnjoyer","BlunderBuddy","SilentKnight","Goatling","TheLastRook"];
+const randomBotNames = ["KnightRider_42","PawnStorm","BishopBop","RookRocket","CheckmateMilo","QueenOfChaos","ForkWizard","CastleCrusher","PixelPawn","EnPassantEnjoyer","BlunderBuddy","SilentKnight","Goatling","TheLastRook","MangoKnight","CloudBishop","TurboPawn","MysteryRook","CometQueen","TinyGrandmaster"];
+const arcadeModes = [
+  {name:"Glitch / Patch Notes Chess",group:"Solo chaos",players:"2",description:"Every four rounds, a silly rule modifier changes the board for two turns."},
+  {name:"RNG Loot Box Chess",group:"Solo chaos",players:"2",description:"Captures can grant mystery abilities. Effects are playful and clearly explained when triggered."},
+  {name:"Sudden Death Shrinking Board",group:"Solo chaos",players:"2",description:"The outer squares disappear over time, creating a smaller endgame."},
+  {name:"Sabotage / Bribe Chess",group:"Solo chaos",players:"2",description:"Spend earned coins to persuade eligible pieces to switch teams. Kings stay loyal."},
+  {name:"Ragdoll / Physics Chess",group:"Solo chaos",players:"2",description:"Sliding pieces create gentle knockback effects and temporary stuns."},
+  {name:"Battle Royale Shrinking Board",group:"Multiplayer",players:"2–8",description:"A free-for-all on a large board. Last king standing wins."},
+  {name:"Imposter Chess",group:"Multiplayer",players:"4–8",description:"Work together against a boss while hidden tricksters try harmless board disruptions."},
+  {name:"Hot Potato Bomb Chess",group:"Multiplayer",players:"3–8",description:"A countdown token moves around the board. The blast uses a cartoon-style effect."},
+  {name:"Simultaneous Real-Time Chaos",group:"Multiplayer",players:"2–8",description:"Everyone moves with individual cooldowns in a fast arcade arena."},
+  {name:"Chess Musical Chairs",group:"Multiplayer",players:"3–8",description:"Every few rounds, players swap which army they control."},
+  {name:"Hive Mind / Democracy Teams",group:"Teams",players:"2v2–4v4",description:"Teammates vote on moves and each get one veto."},
+  {name:"Bodyguard / VIP Chess",group:"Teams",players:"2v2–4v4",description:"Protect your team's VIP king while bodyguards control the other pieces."},
+  {name:"Relay Race / Tag-Team Chaos",group:"Teams",players:"2v2–4v4",description:"Teammates take short turns on the same board."},
+  {name:"Bughouse Supply Drop",group:"Teams",players:"2v2–4v4",description:"Captured pieces become reinforcements for a teammate's board."},
+  {name:"Traitor in the Ranks",group:"Teams",players:"3v3–4v4",description:"Secret double agents add a deduction twist to team matches."}
+];
+function moderateComment(value) {
+  const text = value.trim();
+  if (!text) return "Write a comment first.";
+  if (text.length > 280) return "Comments must be 280 characters or fewer.";
+  if (/https?:\/\/|www\./i.test(text) || /(.)\1{7,}/i.test(text)) return "That comment was blocked by the family-friendly chat filter. Please reword it without links or spam.";
+  if (/\b(?:idiot|stupid|dumb)\b/i.test(text)) return "Please keep comments respectful. That wording was blocked.";
+  return "";
+}
 const icons = {wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
 const values = {p:1,n:3,b:3,r:5,q:9,k:100};
 const pieceNames = {p:"Pawn",n:"Knight",b:"Bishop",r:"Rook",q:"Queen",k:"King"};
@@ -57,8 +82,8 @@ function ChessBoard({position, labelPrefix="Chess board"}) {
 }
 
 export default function App() {
-  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/login":"login","/signup":"signup","/players":"players","/admin":"admin","/rules":"rules"};
-  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",login:"/login",signup:"/signup",players:"/players",admin:"/admin",rules:"/rules"};
+  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/login":"login","/signup":"signup","/players":"players","/admin":"admin","/rules":"rules","/arcade":"arcade"};
+  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",login:"/login",signup:"/signup",players:"/players",admin:"/admin",rules:"/rules",arcade:"/arcade"};
   const pageFromPath = () => {
     const path = window.location.pathname;
     if (/^\/player\/\d+$/.test(path)) return "profile";
@@ -119,6 +144,8 @@ export default function App() {
   const [commentDraft,setCommentDraft] = useState("");
   const [commentMessage,setCommentMessage] = useState("");
   const [commentBusy,setCommentBusy] = useState(false);
+  const [liveSearch,setLiveSearch] = useState("");
+  const [rankRange,setRankRange] = useState("400");
 
   useEffect(() => {
     const handleBack = () => {
@@ -501,12 +528,21 @@ export default function App() {
     setPage("account");
   }
 
-  const rankedLiveGames = myElo===null ? liveGames : liveGames.filter(item => [item.white_elo,item.black_elo].filter(value=>value!==null).every(value=>Math.abs(value-myElo)<=400));
+  const rankedLiveGames = liveGames.filter(item => {
+    const range = Number(rankRange);
+    const ratings = [item.white_elo,item.black_elo].filter(value=>value!==null);
+    const withinRange = myElo===null || ratings.every(value=>Math.abs(value-myElo)<=range);
+    const term = liveSearch.trim().toLowerCase();
+    const matchesSearch = !term || [item.white_username,item.black_username].some(name=>(name||"").toLowerCase().includes(term));
+    return withinRange && matchesSearch;
+  });
   const selectedLiveGame = liveGames.find(item=>item.id===selectedLiveGameId) || null;
 
   async function postGameComment(event) {
     event.preventDefault();
-    if (!supabase || !user || !selectedLiveGame || !commentDraft.trim()) return;
+    if (!supabase || !user || !selectedLiveGame) return;
+    const moderationMessage = moderateComment(commentDraft);
+    if (moderationMessage) { setCommentMessage(moderationMessage); return; }
     setCommentBusy(true);
     setCommentMessage("");
     const {data:profileData}=await supabase.from("profiles").select("username,display_name").eq("id",user.id).maybeSingle();
@@ -593,7 +629,7 @@ export default function App() {
   return <div className="shell">
     <header className="header">
       <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
-      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("rules")}>Rules</button>{isAdmin && <button onClick={() => setPage("admin")}>Admin</button>}{user ? <button onClick={() => setPage("account")}>Account</button> : <><button onClick={() => {setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button onClick={() => {setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></>}</nav>
+      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("arcade")}>Arcade modes</button><button onClick={() => setPage("live")}>Find games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("rules")}>Rules</button>{isAdmin && <button onClick={() => setPage("admin")}>Admin</button>}{user ? <button onClick={() => setPage("account")}>Account</button> : <><button onClick={() => {setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button onClick={() => {setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></>}</nav>
     </header>
     <main>
       {page === "tutorial" && <section className="panel tutorial">
@@ -603,6 +639,7 @@ export default function App() {
         <div className="tip"><b>Quick reminder</b><p>You can replay these lessons any time from the Tutorial button.</p></div>
         <div className="actions">{lesson>0 && <button className="secondary" onClick={() => setLesson(lesson-1)}>Back</button>}{lesson<lessons.length-1 ? <button className="primary" onClick={() => setLesson(lesson+1)}>Next lesson</button> : <button className="primary" onClick={beginTutorial}>Finish tutorial</button>}</div>
       </section>}
+      {page === "arcade" && <section className="wide arcade-page"><div className="eyebrow">CHESSGOATED ARCADE</div><h1>Chaos, teams & weird chess</h1><p className="lead">Pick a mode concept. These custom modes are being added separately from rated chess, so none of their chaos changes your Goat Climb rating.</p><div className="arcade-groups">{["Solo chaos","Multiplayer","Teams"].map(group=><section key={group}><h2>{group}</h2><div className="arcade-grid">{arcadeModes.filter(mode=>mode.group===group).map(mode=><article key={mode.name}><div className="eyebrow">{mode.players} PLAYERS</div><h3>{mode.name}</h3><p>{mode.description}</p><span className="mode-status">Mode design · Not playable yet</span></article>)}</div></section>)}</div><div className="tip"><b>Kid-friendly mode rules</b><p>No graphic effects, real-money gambling, loot-box purchases, or personal attacks. Random rewards are earned in-game and cosmetic-only where possible.</p></div></section>}
       {page === "home" && <section className="hero">
         <div className="eyebrow">A FRIENDLY PLACE TO LEARN CHESS</div><h1>Learn the game.<br/><span>Make your moves.</span></h1>
         <p className="lead">Start with the basics, practice against friendly bots, and improve one move at a time.</p>
@@ -635,10 +672,10 @@ export default function App() {
         <h1>Find a game</h1>
         <p className="lead">The Goat Climb · Hyper-Goat · Lightning Squares. Watch live games or train in the Bot Gauntlet.</p>
         {liveError && <p className="status">{liveError}</p>}
-        <div className="live-layout">
+        <div className="matchmaking-filters"><label>Search player<input value={liveSearch} onChange={event=>setLiveSearch(event.target.value)} placeholder="Username..."/></label><label>Maximum rating gap<select value={rankRange} onChange={event=>setRankRange(event.target.value)}><option value="200">Within 200 ELO</option><option value="400">Within 400 ELO</option><option value="800">Within 800 ELO</option><option value="99999">Any rating</option></select></label></div><div className="live-layout">
           <aside className="live-list">
-            <h2>Games near your rating <span>{rankedLiveGames.length}</span></h2>
-            {rankedLiveGames.length===0 ? <><p className="muted">{liveGames.length?"No active games are within 400 ELO of your rating.":"No active player games found."} Try the Bot Gauntlet instead.</p><button className="primary full" onClick={()=>startGame("intermediate",randomBotNames[Math.floor(Math.random()*randomBotNames.length)])}>No match? Play a random bot</button></> : rankedLiveGames.map(item=><button key={item.id} className={"live-game-card "+(selectedLiveGameId===item.id?"active":"")} onClick={()=>setSelectedLiveGameId(item.id)}>
+            <h2>Games in your range <span>{rankedLiveGames.length}</span></h2>
+            {rankedLiveGames.length===0 ? <><p className="muted">{liveGames.length?"No games match your search and rating range.":"No active player games found."} Try the Bot Gauntlet instead.</p><button className="primary full" onClick={()=>startGame("intermediate",randomBotNames[Math.floor(Math.random()*randomBotNames.length)])}>No match? Play a random bot</button></> : rankedLiveGames.map(item=><button key={item.id} className={"live-game-card "+(selectedLiveGameId===item.id?"active":"")} onClick={()=>setSelectedLiveGameId(item.id)}>
               <strong>{item.white_username} <small>vs</small> {item.black_username}</strong>
               <span>{Array.isArray(item.moves)?item.moves.length:0} moves · Live</span>
             </button>)}
@@ -658,7 +695,7 @@ export default function App() {
                 </div>
                 {user ? <form onSubmit={postGameComment}><input value={commentDraft} onChange={event=>setCommentDraft(event.target.value)} maxLength="280" placeholder="Write a respectful comment..." aria-label="Game comment"/><button className="primary" disabled={commentBusy||!commentDraft.trim()}>Send</button></form>:<p className="muted">Log in to comment.</p>}
                 {commentMessage&&<p className="status">{commentMessage}</p>}
-                <small className="muted">Links, spam, and abusive language are blocked before comments are saved.</small>
+                <small className="muted">The filter checks comments before sending. Links, spam, and inappropriate language are rejected and never appear in chat.</small>
               </section>
             </> : <div className="empty-live"><div>♟</div><h2>No game selected</h2><p>Choose a live game from the list to watch its board and moves.</p></div>}
           </div>
