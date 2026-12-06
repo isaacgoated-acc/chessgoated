@@ -58,7 +58,7 @@ export default function App() {
   };
   const [page,setPageState] = useState(pageFromPath);
   const [selectedPlayerId,setSelectedPlayerId] = useState(() => {
-    const match = window.location.pathname.match(/^\/player\/(\d+)$/);
+      const match = window.location.pathname.match(/^\/player\/(\d+)$/);
     return match ? Number(match[1]) : null;
   });
   const setPage = (nextPage) => {
