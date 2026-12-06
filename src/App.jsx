@@ -49,8 +49,8 @@ function ChessBoard({position, labelPrefix="Chess board"}) {
 }
 
 export default function App() {
-  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/players":"players"};
-  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",players:"/players"};
+  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/login":"login","/signup":"signup","/players":"players"};
+  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",login:"/login",signup:"/signup",players:"/players"};
   const pageFromPath = () => {
     const path = window.location.pathname;
     if (/^\/player\/\d+$/.test(path)) return "profile";
@@ -76,7 +76,7 @@ export default function App() {
   const [user,setUser] = useState(null);
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
-  const [authMode,setAuthMode] = useState("signin");
+  const [authMode,setAuthMode] = useState(() => window.location.pathname === "/signup" ? "signup" : "signin");
   const [authMessage,setAuthMessage] = useState("");
   const [liveGames,setLiveGames] = useState([]);
   const [selectedLiveGameId,setSelectedLiveGameId] = useState(null);
@@ -422,10 +422,23 @@ export default function App() {
       setAuthMessage("Supabase is not connected yet. Add the project URL and publishable key.");
       return;
     }
+    setAuthMessage("");
     const result = authMode === "signup"
-      ? await supabase.auth.signUp({email,password})
-      : await supabase.auth.signInWithPassword({email,password});
-    setAuthMessage(result.error?.message || (authMode === "signup" ? "Account created. Check your email if confirmation is enabled." : "Signed in!"));
+      ? await supabase.auth.signUp({email:email.trim(),password})
+      : await supabase.auth.signInWithPassword({email:email.trim(),password});
+    if (result.error) {
+      setAuthMessage(result.error.message);
+      return;
+    }
+    if (authMode === "signup" && !result.data.session) {
+      setAuthMessage("Account created! Check your email to confirm your address, then sign in.");
+      setAuthMode("signin");
+      setPage("login");
+      return;
+    }
+    setAuthMessage("Signed in!");
+    setPassword("");
+    setPage("account");
   }
 
   const selectedLiveGame = liveGames.find(item=>item.id===selectedLiveGameId) || null;
@@ -441,7 +454,7 @@ export default function App() {
   return <div className="shell">
     <header className="header">
       <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
-      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("account")}>{user ? "Account" : "Sign in"}</button></nav>
+      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button>{user ? <button onClick={() => setPage("account")}>Account</button> : <><button onClick={() => {setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button onClick={() => {setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></>}</nav>
     </header>
     <main>
       {page === "tutorial" && <section className="panel tutorial">
@@ -500,17 +513,18 @@ export default function App() {
           </div>
         </div>
       </section>}
-      {page === "account" && <section className="wide account-page">
+      {["account","login","signup"].includes(page) && <section className="wide account-page">
         <div className="eyebrow">CHESSGOATED ACCOUNT</div>
         {!user ? <div className="panel account auth-panel">
-          <h1>{authMode==="signin"?"Welcome back":"Create an account"}</h1>
-          <p className="lead">Sign in to save your profile and follow your chess progress.</p>
+          <div className="auth-tabs"><button type="button" className={authMode==="signin"?"active":""} onClick={()=>{setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button type="button" className={authMode==="signup"?"active":""} onClick={()=>{setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></div>
+          <h1>{authMode==="signin"?"Welcome back":"Create your account"}</h1>
+          <p className="lead">{authMode==="signin"?"Log in to continue playing and track your chess progress.":"Create a free account to save your profile, games, and rating."}</p>
           <form onSubmit={authSubmit}>
             <label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="email"/></label>
             <label>Password<input type="password" minLength="6" value={password} onChange={e=>setPassword(e.target.value)} required autoComplete={authMode==="signin"?"current-password":"new-password"}/></label>
             <button className="primary full">{authMode==="signin"?"Sign in":"Create account"}</button>
           </form>
-          <button className="text-button" onClick={() => {setAuthMessage("");setAuthMode(authMode==="signin"?"signup":"signin");}}>{authMode==="signin"?"Need an account? Sign up":"Already registered? Sign in"}</button>
+          <button type="button" className="text-button" onClick={() => {setAuthMessage("");setAuthMode(authMode==="signin"?"signup":"signin");setPage(authMode==="signin"?"signup":"login");}}>{authMode==="signin"?"Don't have an account? Sign up":"Already have an account? Log in"}</button>
           {authMessage&&<p className="status">{authMessage}</p>}
           {!supabase&&<p className="status">Supabase keys have not been added yet.</p>}
         </div> : <>
