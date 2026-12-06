@@ -521,6 +521,7 @@ export default function App() {
               <form onSubmit={saveProfile}>
                 <label>Username<input value={profileUsername} onChange={e=>setProfileUsername(e.target.value)} minLength="3" maxLength="20" pattern="[A-Za-z0-9_]{3,20}" required/></label>
                 <label>Display name<input value={profileDisplayName} onChange={e=>setProfileDisplayName(e.target.value)} maxLength="24" placeholder="How your name appears"/></label>
+                <label>Profile picture URL<input type="url" value={profileAvatarUrl} onChange={e=>setProfileAvatarUrl(e.target.value)} placeholder="https://example.com/avatar.png"/></label>
                 <button className="primary">Save profile</button>
               </form>
               {profileMessage&&<p className="status">{profileMessage}</p>}
