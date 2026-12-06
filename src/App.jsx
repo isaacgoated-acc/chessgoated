@@ -27,21 +27,23 @@ const boardThemes = [
 ];
 const randomBotNames = ["KnightRider_42","PawnStorm","BishopBop","RookRocket","CheckmateMilo","QueenOfChaos","ForkWizard","CastleCrusher","PixelPawn","EnPassantEnjoyer","BlunderBuddy","SilentKnight","Goatling","TheLastRook","MangoKnight","CloudBishop","TurboPawn","MysteryRook","CometQueen","TinyGrandmaster"];
 const arcadeModes = [
-  {name:"Glitch / Patch Notes Chess",group:"Solo chaos",players:"2",description:"Every four rounds, a silly rule modifier changes the board for two turns."},
-  {name:"RNG Loot Box Chess",group:"Solo chaos",players:"2",description:"Captures can grant mystery abilities. Effects are playful and clearly explained when triggered."},
-  {name:"Sudden Death Shrinking Board",group:"Solo chaos",players:"2",description:"The outer squares disappear over time, creating a smaller endgame."},
-  {name:"Sabotage / Bribe Chess",group:"Solo chaos",players:"2",description:"Spend earned coins to persuade eligible pieces to switch teams. Kings stay loyal."},
-  {name:"Ragdoll / Physics Chess",group:"Solo chaos",players:"2",description:"Sliding pieces create gentle knockback effects and temporary stuns."},
-  {name:"Battle Royale Shrinking Board",group:"Multiplayer",players:"2–8",description:"A free-for-all on a large board. Last king standing wins."},
-  {name:"Imposter Chess",group:"Multiplayer",players:"4–8",description:"Work together against a boss while hidden tricksters try harmless board disruptions."},
-  {name:"Hot Potato Bomb Chess",group:"Multiplayer",players:"3–8",description:"A countdown token moves around the board. The blast uses a cartoon-style effect."},
-  {name:"Simultaneous Real-Time Chaos",group:"Multiplayer",players:"2–8",description:"Everyone moves with individual cooldowns in a fast arcade arena."},
-  {name:"Chess Musical Chairs",group:"Multiplayer",players:"3–8",description:"Every few rounds, players swap which army they control."},
-  {name:"Hive Mind / Democracy Teams",group:"Teams",players:"2v2–4v4",description:"Teammates vote on moves and each get one veto."},
-  {name:"Bodyguard / VIP Chess",group:"Teams",players:"2v2–4v4",description:"Protect your team's VIP king while bodyguards control the other pieces."},
-  {name:"Relay Race / Tag-Team Chaos",group:"Teams",players:"2v2–4v4",description:"Teammates take short turns on the same board."},
-  {name:"Bughouse Supply Drop",group:"Teams",players:"2v2–4v4",description:"Captured pieces become reinforcements for a teammate's board."},
-  {name:"Traitor in the Ranks",group:"Teams",players:"3v3–4v4",description:"Secret double agents add a deduction twist to team matches."}
+  {name:"Glitch / Patch Notes Chess",group:"Solo chaos",players:"2",ratingPool:null,description:"Every four rounds, a silly rule modifier changes the board for two turns."},
+  {name:"RNG Loot Box Chess",group:"Solo chaos",players:"2",ratingPool:null,description:"Captures can grant mystery abilities. Effects are playful and clearly explained when triggered."},
+  {name:"Sudden Death Shrinking Board",group:"Solo chaos",players:"2",ratingPool:null,description:"The outer squares disappear over time, creating a smaller endgame."},
+  {name:"Sabotage / Bribe Chess",group:"Solo chaos",players:"2",ratingPool:null,description:"Spend earned coins to persuade eligible pieces to switch teams. Kings stay loyal."},
+  {name:"Ragdoll / Physics Chess",group:"Solo chaos",players:"2",ratingPool:null,description:"Sliding pieces create gentle knockback effects and temporary stuns."},
+  {name:"Free-for-all Classic Chess",group:"Multiplayer",players:"3–8",ratingPool:"multiplayer",description:"A traditional multi-player chess arena. Every player earns or loses Multiplayer ELO."},
+  {name:"Battle Royale Shrinking Board",group:"Multiplayer",players:"2–8",ratingPool:null,description:"A free-for-all on a large board. Last king standing wins."},
+  {name:"Imposter Chess",group:"Multiplayer",players:"4–8",ratingPool:null,description:"Work together against a boss while hidden tricksters try harmless board disruptions."},
+  {name:"Hot Potato Bomb Chess",group:"Multiplayer",players:"3–8",ratingPool:null,description:"A countdown token moves around the board. The blast uses a cartoon-style effect."},
+  {name:"Simultaneous Real-Time Chaos",group:"Multiplayer",players:"2–8",ratingPool:null,description:"Everyone moves with individual cooldowns in a fast arcade arena."},
+  {name:"Chess Musical Chairs",group:"Multiplayer",players:"3–8",ratingPool:null,description:"Every few rounds, players swap which army they control."},
+  {name:"Team Classic Chess",group:"Teams",players:"2v2–4v4",ratingPool:"team",description:"A regular chess team match with shared army control and separate Team ELO."},
+  {name:"Hive Mind / Democracy Teams",group:"Teams",players:"2v2–4v4",ratingPool:"team",description:"Teammates vote on moves and each get one veto."},
+  {name:"Bodyguard / VIP Chess",group:"Teams",players:"2v2–4v4",ratingPool:"team",description:"Protect your team's VIP king while bodyguards control the other pieces."},
+  {name:"Relay Race / Tag-Team Chaos",group:"Teams",players:"2v2–4v4",ratingPool:"team",description:"Teammates take short turns on the same board."},
+  {name:"Bughouse Supply Drop",group:"Teams",players:"2v2–4v4",ratingPool:"team",description:"Captured pieces become reinforcements for a teammate's board."},
+  {name:"Traitor in the Ranks",group:"Teams",players:"3v3–4v4",ratingPool:null,description:"Secret double agents add a deduction twist to team matches."}
 ];
 function moderateComment(value) {
   const text = value.trim();
@@ -130,6 +132,8 @@ export default function App() {
   const [leaderboardRows,setLeaderboardRows] = useState([]);
   const [leaderboardLoading,setLeaderboardLoading] = useState(false);
   const [leaderboardError,setLeaderboardError] = useState("");
+  const [leaderboardPool,setLeaderboardPool] = useState("standard");
+  const [modeRatings,setModeRatings] = useState([]);
   const [profile,setProfile] = useState(null);
   const [profileLoading,setProfileLoading] = useState(false);
   const [profileMessage,setProfileMessage] = useState("");
@@ -337,19 +341,18 @@ export default function App() {
     }
     let active = true;
     setLeaderboardLoading(true);
-    supabase.from("leaderboard")
-      .select("user_id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,rank")
-      .order("rank",{ascending:true})
-      .limit(100)
-      .then(({data,error}) => {
-        if (!active) return;
-        setLeaderboardLoading(false);
-        if (error) { setLeaderboardError(error.message); return; }
-        setLeaderboardError("");
-        setLeaderboardRows(data || []);
-      });
+    const source = leaderboardPool === "standard"
+      ? supabase.from("leaderboard").select("user_id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,rank").order("rank",{ascending:true})
+      : supabase.from("ranked_mode_leaderboard").select("user_id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,rank").eq("rating_pool",leaderboardPool).order("rank",{ascending:true});
+    source.limit(100).then(({data,error}) => {
+      if (!active) return;
+      setLeaderboardLoading(false);
+      if (error) { setLeaderboardError(error.message); return; }
+      setLeaderboardError("");
+      setLeaderboardRows(data || []);
+    });
     return () => { active = false; };
-  },[page]);
+  },[page,leaderboardPool]);
 
   useEffect(() => {
     if (page !== "game" || !user || !supabase || !game.isGameOver()) return;
@@ -645,7 +648,7 @@ export default function App() {
         <div className="tip"><b>Quick reminder</b><p>You can replay these lessons any time from the Tutorial button.</p></div>
         <div className="actions">{lesson>0 && <button className="secondary" onClick={() => setLesson(lesson-1)}>Back</button>}{lesson<lessons.length-1 ? <button className="primary" onClick={() => setLesson(lesson+1)}>Next lesson</button> : <button className="primary" onClick={beginTutorial}>Finish tutorial</button>}</div>
       </section>}
-      {page === "arcade" && <section className="wide arcade-page"><div className="eyebrow">CHESSGOATED ARCADE</div><h1>Chaos, teams & weird chess</h1><p className="lead">Pick a mode concept. These custom modes are being added separately from rated chess, so none of their chaos changes your Goat Climb rating.</p><div className="arcade-groups">{["Solo chaos","Multiplayer","Teams"].map(group=><section key={group}><h2>{group}</h2><div className="arcade-grid">{arcadeModes.filter(mode=>mode.group===group).map(mode=><article key={mode.name}><div className="eyebrow">{mode.players} PLAYERS</div><h3>{mode.name}</h3><p>{mode.description}</p><span className="mode-status">Mode design · Not playable yet</span></article>)}</div></section>)}</div><div className="tip"><b>Kid-friendly mode rules</b><p>No graphic effects, real-money gambling, loot-box purchases, or personal attacks. Random rewards are earned in-game and cosmetic-only where possible.</p></div></section>}
+      {page === "arcade" && <section className="wide arcade-page"><div className="eyebrow">CHESSGOATED ARCADE</div><h1>Chaos, teams & weird chess</h1><p className="lead">Rated modes have separate Team or Multiplayer ELO. Chaos modes are always unranked and never affect your Goat Climb rating.</p><div className="arcade-groups">{["Solo chaos","Multiplayer","Teams"].map(group=><section key={group}><h2>{group}</h2><div className="arcade-grid">{arcadeModes.filter(mode=>mode.group===group).map(mode=><article key={mode.name}><div className="eyebrow">{mode.players} PLAYERS</div><h3>{mode.name}</h3><p>{mode.description}</p><span className="mode-status">{mode.ratingPool==="team"?"Team ELO eligible":mode.ratingPool==="multiplayer"?"Multiplayer ELO eligible":"Unranked · Chaos mode"}</span></article>)}</div></section>)}</div><div className="tip"><b>Kid-friendly mode rules</b><p>No graphic effects, real-money gambling, loot-box purchases, or personal attacks. Random rewards are earned in-game and cosmetic-only where possible.</p></div></section>}
       {page === "home" && <section className="hero">
         <div className="eyebrow">A FRIENDLY PLACE TO LEARN CHESS</div><h1>Learn the game.<br/><span>Make your moves.</span></h1>
         <p className="lead">Start with the basics, practice against friendly bots, and improve one move at a time.</p>
@@ -658,7 +661,8 @@ export default function App() {
       {page === "rules" && <section className="wide rules-page"><div className="eyebrow">CHESSGOATED COMMUNITY</div><h1>Fair-play rules</h1><p className="lead">Play honestly, respect other players, and keep ranked games fair.</p><div className="rules-grid"><article><h2>Play your own moves</h2><p>Do not use chess engines, outside assistance, move suggestions, or another person to choose moves during rated games unless the game mode explicitly allows it.</p></article><article><h2>No match manipulation</h2><p>Do not arrange fake wins, intentionally lose for rating changes, share accounts to influence results, or abuse matchmaking.</p></article><article><h2>Respect players</h2><p>No harassment, threats, hate speech, spam, impersonation, or attempts to disrupt another player's games.</p></article><article><h2>Keep accounts secure</h2><p>Do not exploit bugs, access other accounts, manipulate game data, or attempt to bypass a restriction.</p></article><article><h2>Fair-play reviews</h2><p>ChessGoated may review move patterns and available game telemetry. Automated signals are only indicators for review, not proof of cheating.</p></article><article><h2>Possible actions</h2><p>Confirmed violations may lead to a warning, game cancellation, temporary suspension, or permanent ban depending on severity.</p></article></div></section>}
       {page === "leaderboard" && <section className="wide leaderboard-page">
         <div className="eyebrow">CHESSGOATED RATINGS</div>
-        <div className="leaderboard-heading"><div><h1>Leaderboard</h1><p className="lead">See how players stack up by rating.</p></div><button className="secondary" onClick={() => setPage("leaderboard")}>Refresh</button></div>
+        <div className="leaderboard-heading"><div><h1>Leaderboard</h1><p className="lead">Separate rating pools keep standard chess, teams and multi-player chess fair.</p></div><button className="secondary" onClick={() => setPage("leaderboard")}>Refresh</button></div>
+        <div className="rating-pool-tabs"><button className={leaderboardPool==="standard"?"active":""} onClick={()=>setLeaderboardPool("standard")}>Goat Climb</button><button className={leaderboardPool==="team"?"active":""} onClick={()=>setLeaderboardPool("team")}>Team ELO</button><button className={leaderboardPool==="multiplayer"?"active":""} onClick={()=>setLeaderboardPool("multiplayer")}>Multiplayer ELO</button></div>
         {leaderboardError && <p className="status">{leaderboardError}</p>}
         <div className="leaderboard-table">
           <div className="leaderboard-row leaderboard-head"><span>Rank</span><span>Player</span><span>ID</span><span>Rating</span><span>W / L / D</span><span>Games</span></div>
@@ -671,7 +675,7 @@ export default function App() {
             <span>{row.games_played ?? 0}</span>
           </div>)}
         </div>
-        <p className="leaderboard-note">Ratings start at 0. Only recorded rated matches affect ELO. Your Goat rank is based on your rating.</p>
+        <p className="leaderboard-note">{leaderboardPool==="standard"?"Goat Climb uses your standard 1v1 rating.":leaderboardPool==="team"?"Team ELO is separate and only changes after approved rated team matches.":"Multiplayer ELO is separate and only changes after approved classic multi-player matches."} Chaos modes never change any rating.</p>
       </section>}
       {page === "live" && <section className="wide live-page">
         <div className="eyebrow">SPECTATOR ROOM · LIVE UPDATES</div>
