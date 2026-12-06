@@ -17,6 +17,9 @@ const bots = [
   {id:"expert",name:"Expert Bot",level:"Expert",detail:"A challenging built-in practice setting."},
   {id:"grandmaster",name:"Grandmaster Bot",level:"Grandmaster",detail:"The strongest built-in practice setting."}
 ];
+const rankTiers = [{name:"Fresh Pawn",min:0},{name:"Board Walker",min:200},{name:"Fork Finder",min:400},{name:"Club Grinder",min:600},{name:"Tactical Threat",min:800},{name:"Candidate Master",min:1000},{name:"FIDE Master",min:1200},{name:"International Master",min:1400},{name:"Grandmaster",min:1600},{name:"Super GM",min:1800},{name:"Engine Killer",min:2000},{name:"4D Tactician",min:2200},{name:"Board Oracle",min:2400},{name:"Stockfish's Nightmare",min:2600},{name:"Chess Demigod",min:2800},{name:"The 64-Square Sovereign",min:3000},{name:"Omniscient Tactician",min:3200},{name:"Certified Goat",min:3400},{name:"isaac.. goated?",min:3600}];
+const getRank = elo => [...rankTiers].reverse().find(rank => (elo||0)>=rank.min) || rankTiers[0];
+const randomBotNames = ["KnightRider_42","PawnStorm","BishopBop","RookRocket","CheckmateMilo","QueenOfChaos","ForkWizard","CastleCrusher","PixelPawn","EnPassantEnjoyer","BlunderBuddy","SilentKnight","Goatling","TheLastRook"];
 const icons = {wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
 const values = {p:1,n:3,b:3,r:5,q:9,k:100};
 const pieceNames = {p:"Pawn",n:"Knight",b:"Bishop",r:"Rook",q:"Queen",k:"King"};
@@ -73,7 +76,8 @@ export default function App() {
   };
   const [lesson,setLesson] = useState(0);
   const [game,setGame] = useState(() => new Chess());
-  const [bot,setBot] = useState("pawnie");
+  const [bot,setBot] = useState("beginner");
+  const [botDisplayName,setBotDisplayName] = useState("Pawnie");
   const [selected,setSelected] = useState(null);
   const [targets,setTargets] = useState([]);
   const [pendingPromotion,setPendingPromotion] = useState([]);
@@ -110,6 +114,10 @@ export default function App() {
   const [playerLoading,setPlayerLoading] = useState(false);
   const [playerError,setPlayerError] = useState("");
   const [savedPracticePgn,setSavedPracticePgn] = useState("");
+  const [liveComments,setLiveComments] = useState([]);
+  const [commentDraft,setCommentDraft] = useState("");
+  const [commentMessage,setCommentMessage] = useState("");
+  const [commentBusy,setCommentBusy] = useState(false);
 
   useEffect(() => {
     const handleBack = () => {
@@ -336,8 +344,9 @@ export default function App() {
     setPage("home");
   }
 
-  function startGame(id) {
+  function startGame(id, opponentName) {
     setBot(id);
+    setBotDisplayName(opponentName || randomBotNames[Math.floor(Math.random()*randomBotNames.length)]);
     setGame(new Chess());
     setSavedPracticePgn("");
     setSelected(null);
@@ -557,7 +566,7 @@ export default function App() {
         <div className="cards"><article><strong>♙</strong><h3>Beginner lessons</h3><p>Learn how each chess piece moves.</p></article><article><strong>♞</strong><h3>Friendly bots</h3><p>Start easy and work your way up.</p></article><article><strong>✦</strong><h3>Live games</h3><p>Watch other players' games and follow every move.</p></article></div>
       </section>}
       {page === "bots" && <section className="wide"><div className="eyebrow">PRACTICE ROOM</div><h1>Choose your opponent</h1><p className="lead">New to chess? Start with Pawnie.</p><div className="bot-grid">{bots.map(item => <article className="bot-card" key={item.id}><div className="bot-icon">{item.id==="pawnie"?"♟":item.id==="knightley"?"♞":item.id==="bishop"?"♝":"♛"}</div><small>{item.level}</small><h2>{item.name}</h2><p>{item.detail}</p><button className="primary full" onClick={() => startGame(item.id)}>Play {item.name}</button></article>)}</div></section>}
-      {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {bots.find(item=>item.id===bot)?.name}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board-frame"><div className="board-topline"><span>{bots.find(item=>item.id===bot)?.name || "Opponent"}</span><span>Black</span></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);const isLastMove=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={(piece?(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]+", ":"")+square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")+(isLastMove?" last-move":"")}>{piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><div className="board-topline board-bottomline"><span>You</span><span>White</span></div></div>{pendingPromotion.length>0&&<div className="promotion-picker"><span>Choose a promotion</span>{pendingPromotion.map(move=><button key={move.promotion} onClick={()=>makePlayerMove(move)}>{icons["w"+move.promotion]}<small>{pieceNames[move.promotion]}</small></button>)}</div>}<p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="recent-moves"><h3>Moves</h3>{moveHistory.length===0?<p className="muted">The game has not started yet.</p>:<div className="recent-move-list">{Array.from({length:Math.ceil(moveHistory.length/2)},(_,index)=><div key={index}><span>{index+1}.</span><b>{moveHistory[index*2]}</b><b>{moveHistory[index*2+1]||"—"}</b></div>)}</div>}</div><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
+      {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {botDisplayName}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board-frame"><div className="board-topline"><span>{bots.find(item=>item.id===bot)?.name || "Opponent"}</span><span>Black</span></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);const isLastMove=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={(piece?(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]+", ":"")+square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")+(isLastMove?" last-move":"")}>{piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><div className="board-topline board-bottomline"><span>You</span><span>White</span></div></div>{pendingPromotion.length>0&&<div className="promotion-picker"><span>Choose a promotion</span>{pendingPromotion.map(move=><button key={move.promotion} onClick={()=>makePlayerMove(move)}>{icons["w"+move.promotion]}<small>{pieceNames[move.promotion]}</small></button>)}</div>}<p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="recent-moves"><h3>Moves</h3>{moveHistory.length===0?<p className="muted">The game has not started yet.</p>:<div className="recent-move-list">{Array.from({length:Math.ceil(moveHistory.length/2)},(_,index)=><div key={index}><span>{index+1}.</span><b>{moveHistory[index*2]}</b><b>{moveHistory[index*2+1]||"—"}</b></div>)}</div>}</div><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
       {page === "admin" && <AdminPanel supabase={supabase} user={user} onStartBot={startGame} onLeaderboard={() => setPage("leaderboard")}/>}
       {page === "rules" && <section className="wide rules-page"><div className="eyebrow">CHESSGOATED COMMUNITY</div><h1>Fair-play rules</h1><p className="lead">Play honestly, respect other players, and keep ranked games fair.</p><div className="rules-grid"><article><h2>Play your own moves</h2><p>Do not use chess engines, outside assistance, move suggestions, or another person to choose moves during rated games unless the game mode explicitly allows it.</p></article><article><h2>No match manipulation</h2><p>Do not arrange fake wins, intentionally lose for rating changes, share accounts to influence results, or abuse matchmaking.</p></article><article><h2>Respect players</h2><p>No harassment, threats, hate speech, spam, impersonation, or attempts to disrupt another player's games.</p></article><article><h2>Keep accounts secure</h2><p>Do not exploit bugs, access other accounts, manipulate game data, or attempt to bypass a restriction.</p></article><article><h2>Fair-play reviews</h2><p>ChessGoated may review move patterns and available game telemetry. Automated signals are only indicators for review, not proof of cheating.</p></article><article><h2>Possible actions</h2><p>Confirmed violations may lead to a warning, game cancellation, temporary suspension, or permanent ban depending on severity.</p></article></div></section>}
       {page === "leaderboard" && <section className="wide leaderboard-page">
@@ -570,7 +579,7 @@ export default function App() {
             <span className="rank-number">{row.rank || index+1}</span>
             <button className="leader-player-button" onClick={()=>openPlayer(row.public_id)}><span className="player-avatar">{(row.display_name||row.username||"P").slice(0,1).toUpperCase()}</span><span className="leader-player"><b>{row.display_name || row.username || "Player"}</b>{row.username && row.display_name && <small>@{row.username}</small>}</span></button>
             <span className="rank-number">#{row.public_id}</span>
-            <strong className="rating-number">{row.elo ?? 0}</strong>
+            <strong className="rating-number">{row.elo ?? 0}<small className="rank-subtitle">{getRank(row.elo||0).name}</small></strong>
             <span className="record-number"><b>{row.wins ?? 0}</b> / {row.losses ?? 0} / {row.draws ?? 0}</span>
             <span>{row.games_played ?? 0}</span>
           </div>)}
@@ -579,8 +588,8 @@ export default function App() {
       </section>}
       {page === "live" && <section className="wide live-page">
         <div className="eyebrow">SPECTATOR ROOM · LIVE UPDATES</div>
-        <h1>Live games</h1>
-        <p className="lead">Watch games in progress and see each move as it happens.</p>
+        <h1>Find a game</h1>
+        <p className="lead">The Goat Climb · Hyper-Goat · Lightning Squares. Watch live games or train in the Bot Gauntlet.</p>
         {liveError && <p className="status">{liveError}</p>}
         <div className="live-layout">
           <aside className="live-list">
@@ -624,7 +633,7 @@ export default function App() {
                 <div><h1>{profile.display_name || profile.username || "Your chess profile"}</h1><p>@{profile.username || "choose-a-username"} · Player ID <strong>#{profile.public_id}</strong></p></div>
               </div>
               <div className="account-stats">
-                <div><strong>{profile.elo}</strong><span>Rating</span></div><div><strong>{profile.wins}</strong><span>Wins</span></div><div><strong>{profile.games_played}</strong><span>Games</span></div><div><strong>{profile.peak_elo}</strong><span>Peak rating</span></div>
+                <div><strong>{profile.elo}</strong><span>Rating</span></div><div><strong>{getRank(profile.elo||0).name}</strong><span>Goat rank</span></div><div><strong>{profile.wins}</strong><span>Wins</span></div><div><strong>{profile.games_played}</strong><span>Games</span></div><div><strong>{profile.peak_elo}</strong><span>Peak rating</span></div>
               </div>
               <div className="account-actions"><button className="secondary" onClick={()=>openPlayer(profile.public_id)}>View public profile</button><button className="text-button" onClick={() => supabase?.auth.signOut()}>Sign out</button></div>
             </div>
@@ -655,7 +664,7 @@ export default function App() {
           {peopleResults.map(player=><button className="person-card" key={player.id} onClick={()=>openPlayer(player.public_id)}>
             <span className="player-avatar">{(player.display_name||player.username||"P").slice(0,1).toUpperCase()}</span>
             <span className="person-main"><strong>{player.display_name||player.username||"ChessGoated player"}</strong><small>@{player.username||"no-username"} · ID #{player.public_id}</small></span>
-            <span className="person-rating">{player.elo??0} ELO</span><span className="person-arrow">→</span>
+            <span className="person-rating">{getRank(player.elo||0).name}<br/>{player.elo??0} ELO</span><span className="person-arrow">→</span>
           </button>)}
         </div>
       </section>}
@@ -663,7 +672,7 @@ export default function App() {
         {playerLoading ? <p className="muted">Loading player profile...</p> : viewedPlayer ? <>
           <div className="player-profile-head">
             <div className="account-avatar">{(viewedPlayer.display_name||viewedPlayer.username||"P").slice(0,1).toUpperCase()}</div>
-            <div className="player-profile-title"><div className="eyebrow">PLAYER PROFILE · ID #{viewedPlayer.public_id}</div><h1>{viewedPlayer.display_name||viewedPlayer.username||"ChessGoated player"}</h1><p className="lead">@{viewedPlayer.username||"no-username"}</p></div>
+            <div className="player-profile-title"><div className="eyebrow">PLAYER PROFILE · ID #{viewedPlayer.public_id}</div><h1>{viewedPlayer.display_name||viewedPlayer.username||"ChessGoated player"}</h1><p className="lead">@{viewedPlayer.username||"no-username"} · {getRank(viewedPlayer.elo||0).name}</p></div>
             <button className="secondary" onClick={()=>setPage("players")}>Back to players</button>
           </div>
           <div className="profile-stat-grid">
