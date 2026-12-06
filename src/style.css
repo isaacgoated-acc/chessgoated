@@ -284,3 +284,12 @@
 .army-dot.blue{background:#4c91ed}
 .army-dot.green{background:#4eae70}
 @media(max-width:560px){.four-player-middle{grid-template-columns:18px minmax(0,1fr) 18px;gap:4px}.four-player-label.side{font-size:9px}.four-player-board{border-width:4px}.army-piece{font-size:clamp(10px,4vw,25px)}.four-player-wrap{gap:6px}}
+
+
+.admin-autoplayer-panel{display:grid;gap:11px;padding:16px;margin:0 0 18px;background:#182438;border:1px solid #c4f36b66;border-radius:10px;box-shadow:0 8px 24px #0003}
+.admin-autoplayer-panel h2{margin:0;font:600 20px "Space Grotesk"}
+.admin-autoplayer-panel p{font-size:12px;line-height:1.5;margin:0}
+.admin-autoplayer-panel label{display:grid;gap:6px;color:#dfe3ed;font-size:12px;font-weight:700}
+.admin-autoplayer-panel select{width:100%;background:#101522;border:1px solid #46516a;border-radius:7px;color:#fff;padding:10px}
+.admin-autoplayer-panel>small{font-size:11px;line-height:1.5;color:#b8c2d3}
+.admin-autoplayer-panel .status{color:#c4f36b}
