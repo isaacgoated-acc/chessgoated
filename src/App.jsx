@@ -49,8 +49,8 @@ function ChessBoard({position, labelPrefix="Chess board"}) {
 }
 
 export default function App() {
-  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/account":"account"};
-  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",account:"/account"};
+  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account"};
+  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account"};
   const pageFromPath = () => routePages[window.location.pathname] || (localStorage.getItem("cg-tutorial-done") ? "home" : "tutorial");
   const [page,setPageState] = useState(pageFromPath);
   const setPage = (nextPage) => {
@@ -73,6 +73,9 @@ export default function App() {
   const [liveGames,setLiveGames] = useState([]);
   const [selectedLiveGameId,setSelectedLiveGameId] = useState(null);
   const [liveError,setLiveError] = useState("");
+  const [leaderboardRows,setLeaderboardRows] = useState([]);
+  const [leaderboardLoading,setLeaderboardLoading] = useState(false);
+  const [leaderboardError,setLeaderboardError] = useState("");
 
   useEffect(() => {
     const handleBack = () => setPageState(pageFromPath());
@@ -120,6 +123,28 @@ export default function App() {
       active = false;
       supabase.removeChannel(channel);
     };
+  },[page]);
+
+  useEffect(() => {
+    if (page !== "leaderboard") return;
+    if (!supabase) {
+      setLeaderboardError("Supabase is not connected. Check the Render environment settings.");
+      return;
+    }
+    let active = true;
+    setLeaderboardLoading(true);
+    supabase.from("leaderboard")
+      .select("user_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,rank")
+      .order("rank",{ascending:true})
+      .limit(100)
+      .then(({data,error}) => {
+        if (!active) return;
+        setLeaderboardLoading(false);
+        if (error) { setLeaderboardError(error.message); return; }
+        setLeaderboardError("");
+        setLeaderboardRows(data || []);
+      });
+    return () => { active = false; };
   },[page]);
 
   useEffect(() => {
@@ -217,7 +242,7 @@ export default function App() {
   return <div className="shell">
     <header className="header">
       <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
-      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("account")}>{user ? "Account" : "Sign in"}</button></nav>
+      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("account")}>{user ? "Account" : "Sign in"}</button></nav>
     </header>
     <main>
       {page === "tutorial" && <section className="panel tutorial">
@@ -235,6 +260,22 @@ export default function App() {
       </section>}
       {page === "bots" && <section className="wide"><div className="eyebrow">PRACTICE ROOM</div><h1>Choose your opponent</h1><p className="lead">New to chess? Start with Pawnie.</p><div className="bot-grid">{bots.map(item => <article className="bot-card" key={item.id}><div className="bot-icon">{item.id==="pawnie"?"♟":item.id==="knightley"?"♞":item.id==="bishop"?"♝":"♛"}</div><small>{item.level}</small><h2>{item.name}</h2><p>{item.detail}</p><button className="primary full" onClick={() => startGame(item.id)}>Play {item.name}</button></article>)}</div></section>}
       {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {bots.find(item=>item.id===bot)?.name}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board-frame"><div className="board-topline"><span>{bots.find(item=>item.id===bot)?.name || "Opponent"}</span><span>Black</span></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);const isLastMove=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={(piece?(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]+", ":"")+square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")+(isLastMove?" last-move":"")}>{piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><div className="board-topline board-bottomline"><span>You</span><span>White</span></div></div>{pendingPromotion.length>0&&<div className="promotion-picker"><span>Choose a promotion</span>{pendingPromotion.map(move=><button key={move.promotion} onClick={()=>makePlayerMove(move)}>{icons["w"+move.promotion]}<small>{pieceNames[move.promotion]}</small></button>)}</div>}<p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="recent-moves"><h3>Moves</h3>{moveHistory.length===0?<p className="muted">The game has not started yet.</p>:<div className="recent-move-list">{Array.from({length:Math.ceil(moveHistory.length/2)},(_,index)=><div key={index}><span>{index+1}.</span><b>{moveHistory[index*2]}</b><b>{moveHistory[index*2+1]||"—"}</b></div>)}</div>}</div><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
+      {page === "leaderboard" && <section className="wide leaderboard-page">
+        <div className="eyebrow">CHESSGOATED RATINGS</div>
+        <div className="leaderboard-heading"><div><h1>Leaderboard</h1><p className="lead">See how players stack up by rating.</p></div><button className="secondary" onClick={() => setPage("leaderboard")}>Refresh</button></div>
+        {leaderboardError && <p className="status">{leaderboardError}</p>}
+        <div className="leaderboard-table">
+          <div className="leaderboard-row leaderboard-head"><span>Rank</span><span>Player</span><span>Rating</span><span>W / L / D</span><span>Games</span></div>
+          {leaderboardLoading ? <p className="muted leaderboard-empty">Loading leaderboard...</p> : leaderboardRows.length===0 ? <p className="muted leaderboard-empty">No rated players yet. The board will fill as ranked games are recorded.</p> : leaderboardRows.map((row,index)=><div className={"leaderboard-row "+(user?.id===row.user_id?"my-rank":"")} key={row.user_id}>
+            <span className="rank-number">{row.rank || index+1}</span>
+            <span className="leader-player"><span className="player-avatar">{(row.display_name||row.username||"P").slice(0,1).toUpperCase()}</span><span><b>{row.display_name || row.username || "Player"}</b>{row.username && row.display_name && <small>@{row.username}</small>}</span></span>
+            <strong className="rating-number">{row.elo ?? 0}</strong>
+            <span className="record-number"><b>{row.wins ?? 0}</b> / {row.losses ?? 0} / {row.draws ?? 0}</span>
+            <span>{row.games_played ?? 0}</span>
+          </div>)}
+        </div>
+        <p className="leaderboard-note">Ratings start at 0. Only recorded rated matches affect ELO.</p>
+      </section>}
       {page === "live" && <section className="wide live-page">
         <div className="eyebrow">SPECTATOR ROOM · LIVE UPDATES</div>
         <h1>Live games</h1>
