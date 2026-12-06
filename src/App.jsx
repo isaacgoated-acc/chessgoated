@@ -160,11 +160,16 @@ export default function App() {
     supabase.from("profiles")
       .select("id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,created_at")
       .eq("id",user.id)
-      .single()
+      .maybeSingle()
       .then(({data,error}) => {
         if (!active) return;
         setProfileLoading(false);
         if (error) { setProfileMessage(error.message); return; }
+        if (!data) {
+          setProfile(null);
+          setProfileMessage("Your ChessGoated profile hasn't been created yet. Please sign out and sign back in, or contact support if this keeps happening.");
+          return;
+        }
         setProfile(data);
         setProfileUsername(data.username || "");
         setProfileDisplayName(data.display_name || "");
@@ -365,9 +370,13 @@ export default function App() {
       .update({username,display_name:displayName || null,avatar_url:avatarUrl || null})
       .eq("id",user.id)
       .select("id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,created_at")
-      .single();
+      .maybeSingle();
     if (error) {
       setProfileMessage(error.code === "23505" ? "That username is already taken." : error.message);
+      return;
+    }
+    if (!data) {
+      setProfileMessage("Your profile wasn't updated. The profile row may be missing or your account may not have permission to edit it.");
       return;
     }
     setProfile(data);
