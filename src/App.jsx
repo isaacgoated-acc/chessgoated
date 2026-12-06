@@ -528,7 +528,7 @@ export default function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  },[page,isAdmin,user,selectedLiveGame,liveBotEnabledGameId,liveBotLevel,liveBotBusy]);
+  },[page,isAdmin,user,selectedLiveGame,liveBotEnabledGameId,liveBotLevel]);
   let spectatorPosition = new Chess();
   if (selectedLiveGame?.fen) {
     try { spectatorPosition.load(selectedLiveGame.fen); } catch {}
