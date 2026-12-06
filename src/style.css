@@ -188,3 +188,19 @@
 .game-comments form{display:flex;gap:9px}
 .game-comments input{flex:1;min-width:0;background:#101522;border:1px solid #3a4359;color:#fff;border-radius:8px;padding:12px}
 @media(max-width:520px){.game-comment-list article{grid-template-columns:1fr auto}.game-comment-list article span{grid-column:1/-1;grid-row:2}.game-comments form{flex-direction:column}}
+
+
+.arcade-page{padding:12px 0 50px}
+.arcade-page h1{font:700 clamp(38px,5vw,56px)/1.05 "Space Grotesk";letter-spacing:-2px;margin:12px 0}
+.arcade-groups{display:grid;gap:28px;margin:28px 0}
+.arcade-groups>section>h2{font:600 23px "Space Grotesk";margin:0 0 13px}
+.arcade-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.arcade-grid article{display:flex;flex-direction:column;align-items:flex-start;min-height:180px;padding:18px;background:#1a2030;border:1px solid #ffffff14;border-radius:12px}
+.arcade-grid h3{font:600 17px "Space Grotesk";margin:10px 0 7px}
+.arcade-grid p{font-size:13px;line-height:1.6;color:#aeb5c8;margin:0 0 14px}
+.mode-status{margin-top:auto;padding-top:9px;color:#c4f36b;font-size:11px;font-weight:700}
+.matchmaking-filters{display:flex;gap:12px;align-items:end;max-width:650px;margin:20px 0}
+.matchmaking-filters label{display:grid;gap:6px;flex:1;color:#aeb5c8;font-size:12px}
+.matchmaking-filters input,.matchmaking-filters select{width:100%;min-width:0;padding:11px;background:#101522;border:1px solid #3a4359;border-radius:8px;color:#fff;font:inherit}
+@media(max-width:850px){.arcade-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.arcade-grid{grid-template-columns:1fr}.matchmaking-filters{flex-direction:column;align-items:stretch}}
