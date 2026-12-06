@@ -89,6 +89,7 @@ export default function App() {
   const [authMode,setAuthMode] = useState(() => window.location.pathname === "/signup" ? "signup" : "signin");
   const [authMessage,setAuthMessage] = useState("");
   const [liveGames,setLiveGames] = useState([]);
+  const [myElo,setMyElo] = useState(null);
   const [selectedLiveGameId,setSelectedLiveGameId] = useState(null);
   const [liveError,setLiveError] = useState("");
   const [liveBotEnabledGameId,setLiveBotEnabledGameId] = useState(null);
@@ -137,6 +138,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!user || !supabase) { setMyElo(null); return; }
+    supabase.from("profiles").select("elo").eq("id",user.id).maybeSingle().then(({data})=>setMyElo(data?.elo ?? 0));
+  },[user]);
+
+  useEffect(() => {
     if (page !== "live") return;
     if (!supabase) {
       setLiveError("Live games need the Supabase connection.");
@@ -147,7 +153,7 @@ export default function App() {
       const {data,error} = await supabase
         .from("live_games")
         .select("id,white_user_id,black_user_id,white_username,black_username,status,fen,moves,pgn,position_version,created_at,updated_at")
-        .eq("status","playing")
+        .eq("status","active")
         .order("updated_at",{ascending:false})
         .limit(50);
       if (!active) return;
@@ -156,7 +162,13 @@ export default function App() {
         return;
       }
       setLiveError("");
-      const rows = data || [];
+      let rows = data || [];
+      const ids=[...new Set(rows.flatMap(row=>[row.white_user_id,row.black_user_id]).filter(Boolean))];
+      if(ids.length){
+        const {data:ratingRows}=await supabase.from("profiles").select("id,elo").in("id",ids);
+        const ratings=Object.fromEntries((ratingRows||[]).map(row=>[row.id,row.elo||0]));
+        rows=rows.map(row=>({...row,white_elo:ratings[row.white_user_id]??null,black_elo:ratings[row.black_user_id]??null}));
+      }
       setLiveGames(rows);
       setSelectedLiveGameId(current => current && rows.some(row=>row.id===current) ? current : rows[0]?.id ?? null);
     };
@@ -489,6 +501,7 @@ export default function App() {
     setPage("account");
   }
 
+  const rankedLiveGames = myElo===null ? liveGames : liveGames.filter(item => [item.white_elo,item.black_elo].filter(value=>value!==null).every(value=>Math.abs(value-myElo)<=400));
   const selectedLiveGame = liveGames.find(item=>item.id===selectedLiveGameId) || null;
 
   async function postGameComment(event) {
@@ -615,7 +628,7 @@ export default function App() {
             <span>{row.games_played ?? 0}</span>
           </div>)}
         </div>
-        <p className="leaderboard-note">Ratings start at 0. Only recorded rated matches affect ELO.</p>
+        <p className="leaderboard-note">Ratings start at 0. Only recorded rated matches affect ELO. Your Goat rank is based on your rating.</p>
       </section>}
       {page === "live" && <section className="wide live-page">
         <div className="eyebrow">SPECTATOR ROOM · LIVE UPDATES</div>
@@ -624,8 +637,8 @@ export default function App() {
         {liveError && <p className="status">{liveError}</p>}
         <div className="live-layout">
           <aside className="live-list">
-            <h2>Games in progress <span>{liveGames.length}</span></h2>
-            {liveGames.length===0 ? <p className="muted">{supabase?"No live games right now. When players start public games, they'll appear here.":"Connect Supabase to load live games."}</p> : liveGames.map(item=><button key={item.id} className={"live-game-card "+(selectedLiveGameId===item.id?"active":"")} onClick={()=>setSelectedLiveGameId(item.id)}>
+            <h2>Games near your rating <span>{rankedLiveGames.length}</span></h2>
+            {rankedLiveGames.length===0 ? <><p className="muted">{liveGames.length?"No active games are within 400 ELO of your rating.":"No active player games found."} Try the Bot Gauntlet instead.</p><button className="primary full" onClick={()=>startGame("intermediate",randomBotNames[Math.floor(Math.random()*randomBotNames.length)])}>No match? Play a random bot</button></> : rankedLiveGames.map(item=><button key={item.id} className={"live-game-card "+(selectedLiveGameId===item.id?"active":"")} onClick={()=>setSelectedLiveGameId(item.id)}>
               <strong>{item.white_username} <small>vs</small> {item.black_username}</strong>
               <span>{Array.isArray(item.moves)?item.moves.length:0} moves · Live</span>
             </button>)}
