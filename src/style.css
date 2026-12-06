@@ -25,3 +25,32 @@
 .empty-live h2{color:#fff;font:600 22px "Space Grotesk";margin:10px 0}
 .empty-live p{max-width:330px;line-height:1.6}
 @media(max-width:800px){.live-layout{grid-template-columns:1fr}.live-list{order:2}.live-view{order:1}}
+
+/* Chessboard: restrained colors, readable coordinates and clear move feedback */
+.board-frame{width:min(100%,620px);padding:12px;background:#28251f;border:1px solid #50483c;border-radius:5px;box-shadow:0 8px 24px #0003}
+.board-topline{display:flex;justify-content:space-between;padding:0 2px 9px;color:#d9d0bd;font-size:12px;font-weight:600;letter-spacing:.04em}
+.board-bottomline{padding:9px 2px 0}
+.board-frame .board{width:100%;border:0;border-radius:0;box-shadow:none}
+.square.light{background:#eee6d5}
+.square.dark{background:#77916e}
+.square.selected{background:#e6d36e}
+.square.last-move.light{background:#f2e69a}
+.square.last-move.dark{background:#a8b86e}
+.square.target:after{width:22%;height:22%;background:#263a28aa}
+.square.target:has(span):after{width:84%;height:84%;border:5px solid #263a2877;background:transparent}
+.square span{font-family:"DejaVu Sans","Segoe UI Symbol",serif;font-size:clamp(25px,5.3vw,57px);line-height:1;z-index:1}
+.white-piece{color:#fffdf5;text-shadow:0 1px 1px #29251f,1px 2px 2px #29251f,-1px 0 1px #29251f}
+.black-piece{color:#29251f;text-shadow:0 1px 0 #fff8}
+.square small,.square i{z-index:2;font-size:10px;font-weight:700;color:#263326aa}
+.promotion-picker{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:12px;background:#242b28;border:1px solid #ffffff18;border-radius:5px;color:#eee8dc}
+.promotion-picker>span{font-size:13px;margin-right:auto}
+.promotion-picker button{display:grid;justify-items:center;min-width:52px;padding:6px;background:#eee6d5;border:1px solid #c7bda9;border-radius:4px;color:#29251f}
+.promotion-picker button span{font-size:28px}
+.promotion-picker button small{font-size:10px}
+.recent-moves{margin-top:22px;padding-top:17px;border-top:1px solid #ffffff18}
+.recent-moves h3{font:600 16px "Space Grotesk";margin:0 0 12px}
+.recent-move-list{display:grid;gap:7px;max-height:180px;overflow:auto}
+.recent-move-list div{display:grid;grid-template-columns:28px 1fr 1fr;gap:8px;padding:7px 9px;background:#202838;border-radius:4px;font-size:13px}
+.recent-move-list span{color:#9da8bc}
+.recent-move-list b{font-weight:600;color:#e8e5dc}
+@media(max-width:560px){.board-frame{padding:7px}.board-topline{padding-bottom:6px}.board-bottomline{padding:6px 2px 0}.square span{font-size:clamp(22px,8vw,43px)}}
