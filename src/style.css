@@ -228,3 +228,11 @@
 .mode-rating-summary article{display:grid;gap:5px;padding:13px;background:#222a39;border-radius:8px}
 .mode-rating-summary article span,.mode-rating-summary article small{font-size:11px;color:#aeb5c8}
 .mode-rating-summary article strong{font:700 22px "Space Grotesk";color:#c4f36b}
+
+
+.arcade-play-button{margin-top:14px}
+.arcade-bot-roster{margin-top:20px;padding:15px;background:#1a2030;border:1px solid #ffffff18;border-radius:10px}
+.arcade-bot-roster h3{font:600 16px "Space Grotesk";margin:0 0 10px}
+.arcade-bot-roster>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #ffffff12;font-size:12px}
+.arcade-bot-roster>div span{color:#aeb5c8}
+.arcade-bot-roster>small{display:block;margin-top:10px;color:#9da8bc;font-size:11px;line-height:1.5}
