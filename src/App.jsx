@@ -1,0 +1,156 @@
+import { useEffect, useState } from "react";
+import { Chess } from "chess.js";
+import { supabase } from "./lib/supabaseClient";
+
+const lessons = [
+  ["Welcome to chess", "Chess is a two-player game. White moves first. Your goal is to checkmate the other king."],
+  ["Meet the pieces", "Pawns move forward. Rooks move in straight lines. Bishops move diagonally. Knights move in an L-shape and jump over pieces. Queens move in straight or diagonal lines. Kings move one square."],
+  ["Check and checkmate", "Check means your king is attacked, so you must respond. Checkmate means the king cannot escape and the game ends."],
+  ["Ready to practice", "Take your time, protect your pieces, and look at what your opponent's last move changed. Now try a friendly bot game."]
+];
+const bots = [
+  {id:"pawnie",name:"Pawnie",level:"Very easy",detail:"A gentle first opponent."},
+  {id:"knightley",name:"Knightley",level:"Easy",detail:"Looks for simple captures."},
+  {id:"bishop",name:"Bishop",level:"Medium",detail:"Pays attention to checks and captures."},
+  {id:"grandmaster",name:"Grandmaster",level:"Challenge",detail:"A tougher practice challenge."}
+];
+const icons = {wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
+const values = {p:1,n:3,b:3,r:5,q:9,k:100};
+
+function botMove(game, level) {
+  const moves = game.moves({verbose:true});
+  if (!moves.length) return null;
+  if (level === "pawnie") return moves[Math.floor(Math.random()*moves.length)];
+  const ranked = moves.map(move => {
+    let score = Math.random() * (level === "knightley" ? 3 : 0.8);
+    if (move.captured) score += values[move.captured] * 1.5;
+    if (move.promotion) score += 8;
+    const copy = new Chess(game.fen());
+    copy.move(move);
+    if (copy.isCheck()) score += 2;
+    if (copy.isCheckmate()) score += 1000;
+    return {move,score};
+  }).sort((a,b) => b.score-a.score);
+  const count = level === "knightley" ? Math.min(4,ranked.length) : level === "bishop" ? Math.min(2,ranked.length) : 1;
+  return ranked[Math.floor(Math.random()*count)].move;
+}
+
+export default function App() {
+  const [page,setPage] = useState(localStorage.getItem("cg-tutorial-done") ? "home" : "tutorial");
+  const [lesson,setLesson] = useState(0);
+  const [game,setGame] = useState(() => new Chess());
+  const [bot,setBot] = useState("pawnie");
+  const [selected,setSelected] = useState(null);
+  const [targets,setTargets] = useState([]);
+  const [hint,setHint] = useState("");
+  const [user,setUser] = useState(null);
+  const [email,setEmail] = useState("");
+  const [password,setPassword] = useState("");
+  const [authMode,setAuthMode] = useState("signin");
+  const [authMessage,setAuthMessage] = useState("");
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({data}) => setUser(data.session?.user ?? null));
+    const {data} = supabase.auth.onAuthStateChange((_event,session) => setUser(session?.user ?? null));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (page !== "game" || game.turn() !== "b" || game.isGameOver()) return;
+    const timer = setTimeout(() => {
+      setGame(current => {
+        if (current.turn() !== "b" || current.isGameOver()) return current;
+        const move = botMove(current,bot);
+        if (!move) return current;
+        const next = new Chess(current.fen());
+        next.move(move);
+        return next;
+      });
+      setHint("The bot has moved. Your turn!");
+    },450);
+    return () => clearTimeout(timer);
+  },[game,page,bot]);
+
+  function beginTutorial() {
+    localStorage.setItem("cg-tutorial-done","yes");
+    setPage("home");
+  }
+
+  function startGame(id) {
+    setBot(id);
+    setGame(new Chess());
+    setSelected(null);
+    setTargets([]);
+    setHint("You are White. Click one of your pieces to see where it can move.");
+    setPage("game");
+  }
+
+  function clickSquare(square) {
+    if (game.isGameOver() || game.turn() !== "w") return;
+    if (selected && targets.includes(square)) {
+      const next = new Chess(game.fen());
+      try {
+        next.move({from:selected,to:square,promotion:"q"});
+        setGame(next);
+        setSelected(null);
+        setTargets([]);
+        setHint(next.isGameOver() ? "Game finished. Nice practice!" : "Move made. Watch the bot's reply.");
+      } catch {}
+      return;
+    }
+    const piece = game.get(square);
+    if (piece?.color === "w") {
+      setSelected(square);
+      setTargets(game.moves({square,verbose:true}).map(move => move.to));
+    } else {
+      setSelected(null);
+      setTargets([]);
+    }
+  }
+
+  function moveHint() {
+    const moves = game.moves({verbose:true});
+    const suggestion = moves.find(move => move.captured) || moves[0];
+    setHint(suggestion ? "Practice hint: consider moving " + suggestion.from + " to " + suggestion.to + ". This helper is only available in bot practice." : "No legal moves are available.");
+  }
+
+  async function authSubmit(event) {
+    event.preventDefault();
+    if (!supabase) {
+      setAuthMessage("Supabase is not connected yet. Add the project URL and publishable key.");
+      return;
+    }
+    const result = authMode === "signup"
+      ? await supabase.auth.signUp({email,password})
+      : await supabase.auth.signInWithPassword({email,password});
+    setAuthMessage(result.error?.message || (authMode === "signup" ? "Account created. Check your email if confirmation is enabled." : "Signed in!"));
+  }
+
+  const board = game.board();
+  return <div className="shell">
+    <header className="header">
+      <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
+      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("account")}>{user ? "Account" : "Sign in"}</button></nav>
+    </header>
+    <main>
+      {page === "tutorial" && <section className="panel tutorial">
+        <div className="eyebrow">BEGINNER TUTORIAL · LESSON {lesson+1} OF {lessons.length}</div>
+        <div className="progress"><span style={{width:((lesson+1)/lessons.length*100)+"%"}} /></div>
+        <div className="big-piece">♟</div><h1>{lessons[lesson][0]}</h1><p className="lead">{lessons[lesson][1]}</p>
+        <div className="tip"><b>Quick reminder</b><p>You can replay these lessons any time from the Tutorial button.</p></div>
+        <div className="actions">{lesson>0 && <button className="secondary" onClick={() => setLesson(lesson-1)}>Back</button>}{lesson<lessons.length-1 ? <button className="primary" onClick={() => setLesson(lesson+1)}>Next lesson</button> : <button className="primary" onClick={beginTutorial}>Finish tutorial</button>}</div>
+      </section>}
+      {page === "home" && <section className="hero">
+        <div className="eyebrow">A FRIENDLY PLACE TO LEARN CHESS</div><h1>Learn the game.<br/><span>Make your moves.</span></h1>
+        <p className="lead">Start with the basics, practice against friendly bots, and improve one move at a time.</p>
+        <div className="actions"><button className="primary" onClick={() => {setLesson(0);setPage("tutorial")}}>Start tutorial</button><button className="secondary" onClick={() => setPage("bots")}>Play a bot</button></div>
+        <div className="cards"><article><strong>♙</strong><h3>Beginner lessons</h3><p>Learn how each chess piece moves.</p></article><article><strong>♞</strong><h3>Friendly bots</h3><p>Start easy and work your way up.</p></article><article><strong>✦</strong><h3>Practice hints</h3><p>Get a suggestion during bot games.</p></article></div>
+      </section>}
+      {page === "bots" && <section className="wide"><div className="eyebrow">PRACTICE ROOM</div><h1>Choose your opponent</h1><p className="lead">New to chess? Start with Pawnie.</p><div className="bot-grid">{bots.map(item => <article className="bot-card" key={item.id}><div className="bot-icon">{item.id==="pawnie"?"♟":item.id==="knightley"?"♞":item.id==="bishop"?"♝":"♛"}</div><small>{item.level}</small><h2>{item.name}</h2><p>{item.detail}</p><button className="primary full" onClick={() => startGame(item.id)}>Play {item.name}</button></article>)}</div></section>}
+      {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {bots.find(item=>item.id===bot)?.name}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);return <button key={square} aria-label={square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")}>{piece && <span className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
+      {page === "account" && <section className="panel account"><div className="eyebrow">CHESSGOATED ACCOUNT</div><h1>{user?"You're signed in":authMode==="signin"?"Welcome back":"Create an account"}</h1>{user ? <><p className="lead">{user.email}</p><button className="secondary" onClick={() => supabase?.auth.signOut()}>Sign out</button></> : <><p className="lead">Accounts will use the separate ChessGoated Supabase project.</p><form onSubmit={authSubmit}><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Password<input type="password" minLength="6" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="primary full">Continue</button></form><button className="text-button" onClick={() => setAuthMode(authMode==="signin"?"signup":"signin")}>{authMode==="signin"?"Need an account? Sign up":"Already registered? Sign in"}</button>{authMessage&&<p className="status">{authMessage}</p>}{!supabase&&<p className="status">Supabase keys have not been added yet.</p>}</>}</section>}
+    </main>
+    <footer>ChessGoated · Learn at your own pace</footer>
+  </div>;
+}
