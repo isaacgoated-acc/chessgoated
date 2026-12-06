@@ -53,12 +53,12 @@ export default function App() {
   const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",players:"/players"};
   const pageFromPath = () => {
     const path = window.location.pathname;
-    if (/^\\/player\\/\\d+$/.test(path)) return "profile";
+    if (/^\/player\/\d+$/.test(path)) return "profile";
     return routePages[path] || (localStorage.getItem("cg-tutorial-done") ? "home" : "tutorial");
   };
   const [page,setPageState] = useState(pageFromPath);
   const [selectedPlayerId,setSelectedPlayerId] = useState(() => {
-    const match = window.location.pathname.match(/^\\/player\\/(\\d+)$/);
+    const match = window.location.pathname.match(/^\/player\/(\d+)$/);
     return match ? Number(match[1]) : null;
   });
   const setPage = (nextPage) => {
@@ -98,6 +98,7 @@ export default function App() {
   const [playerBotGames,setPlayerBotGames] = useState([]);
   const [playerLoading,setPlayerLoading] = useState(false);
   const [playerError,setPlayerError] = useState("");
+  const [savedPracticePgn,setSavedPracticePgn] = useState("");
 
   useEffect(() => {
     const handleBack = () => {
@@ -238,7 +239,7 @@ export default function App() {
     let active = true;
     setLeaderboardLoading(true);
     supabase.from("leaderboard")
-      .select("user_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,rank")
+      .select("user_id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,rank")
       .order("rank",{ascending:true})
       .limit(100)
       .then(({data,error}) => {
@@ -250,6 +251,23 @@ export default function App() {
       });
     return () => { active = false; };
   },[page]);
+
+  useEffect(() => {
+    if (page !== "game" || !user || !supabase || !game.isGameOver()) return;
+    const pgn = game.pgn();
+    if (!pgn || pgn === savedPracticePgn) return;
+    const result = game.isDraw() ? "draw" : game.turn() === "w" ? "loss" : "win";
+    setSavedPracticePgn(pgn);
+    supabase.from("games").insert({
+      user_id:user.id,
+      opponent_type:bot,
+      pgn,
+      result,
+      moves_count:game.history().length
+    }).then(({error}) => {
+      if (error) setHint("Game finished, but it couldn't be saved: " + error.message);
+    });
+  },[game,page,user,bot,savedPracticePgn]);
 
   useEffect(() => {
     if (page !== "game" || game.turn() !== "b" || game.isGameOver()) return;
@@ -275,6 +293,7 @@ export default function App() {
   function startGame(id) {
     setBot(id);
     setGame(new Chess());
+    setSavedPracticePgn("");
     setSelected(null);
     setTargets([]);
     setPendingPromotion([]);
@@ -361,7 +380,7 @@ export default function App() {
       .select("id,public_id,username,display_name,avatar_url,elo,wins,losses,draws,games_played")
       .limit(30)
       .order("public_id",{ascending:true});
-    if (/^\\d+$/.test(term)) query = query.eq("public_id",Number(term));
+    if (/^\d+$/.test(term)) query = query.eq("public_id",Number(term));
     else query = query.or("username.ilike.%"+term+"%,display_name.ilike.%"+term+"%");
     const {data,error} = await query;
     setPeopleLoading(false);
@@ -428,10 +447,11 @@ export default function App() {
         <div className="leaderboard-heading"><div><h1>Leaderboard</h1><p className="lead">See how players stack up by rating.</p></div><button className="secondary" onClick={() => setPage("leaderboard")}>Refresh</button></div>
         {leaderboardError && <p className="status">{leaderboardError}</p>}
         <div className="leaderboard-table">
-          <div className="leaderboard-row leaderboard-head"><span>Rank</span><span>Player</span><span>Rating</span><span>W / L / D</span><span>Games</span></div>
+          <div className="leaderboard-row leaderboard-head"><span>Rank</span><span>Player</span><span>ID</span><span>Rating</span><span>W / L / D</span><span>Games</span></div>
           {leaderboardLoading ? <p className="muted leaderboard-empty">Loading leaderboard...</p> : leaderboardRows.length===0 ? <p className="muted leaderboard-empty">No rated players yet. The board will fill as ranked games are recorded.</p> : leaderboardRows.map((row,index)=><div className={"leaderboard-row "+(user?.id===row.user_id?"my-rank":"")} key={row.user_id}>
             <span className="rank-number">{row.rank || index+1}</span>
-            <span className="leader-player"><span className="player-avatar">{(row.display_name||row.username||"P").slice(0,1).toUpperCase()}</span><span><b>{row.display_name || row.username || "Player"}</b>{row.username && row.display_name && <small>@{row.username}</small>}</span></span>
+            <button className="leader-player-button" onClick={()=>openPlayer(row.public_id)}><span className="player-avatar">{(row.display_name||row.username||"P").slice(0,1).toUpperCase()}</span><span className="leader-player"><b>{row.display_name || row.username || "Player"}</b>{row.username && row.display_name && <small>@{row.username}</small>}</span></button>
+            <span className="rank-number">#{row.public_id}</span>
             <strong className="rating-number">{row.elo ?? 0}</strong>
             <span className="record-number"><b>{row.wins ?? 0}</b> / {row.losses ?? 0} / {row.draws ?? 0}</span>
             <span>{row.games_played ?? 0}</span>
@@ -532,8 +552,8 @@ export default function App() {
             <div><div className="eyebrow">MATCH RECORD</div><h2>Recent ranked games</h2></div>
             {playerMatches.length===0 ? <p className="muted">No ranked games have been recorded for this player yet.</p> : <div className="history-list">{playerMatches.map(match=>{
               const isWhite=match.white_user_id===viewedPlayer.id;
-              const won=(isWhite&&match.result==="1-0")||(!isWhite&&match.result==="0-1");
-              const drawn=match.result==="1/2-1/2";
+              const won=(isWhite&&match.result==="white_win")||(!isWhite&&match.result==="black_win");
+              const drawn=match.result==="draw";
               return <article className="history-item" key={match.id}>
                 <div><strong>vs {match.opponentName}</strong><small>{match.opponentPublicId ? "Player ID #"+match.opponentPublicId : "Opponent"} · {new Date(match.created_at).toLocaleDateString()}</small></div>
                 <span className={drawn?"draw-result":won?"win-result":"loss-result"}>{drawn?"Draw":won?"Win":"Loss"}</span>
