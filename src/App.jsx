@@ -129,6 +129,7 @@ export default function App() {
   const [liveError,setLiveError] = useState("");
   const [liveBotEnabledGameId,setLiveBotEnabledGameId] = useState(null);
   const [liveBotLevel,setLiveBotLevel] = useState("intermediate");
+  const [liveBotColor,setLiveBotColor] = useState("w");
   const [liveBotBusy,setLiveBotBusy] = useState(false);
   const [liveBotMessage,setLiveBotMessage] = useState("");
   const [leaderboardRows,setLeaderboardRows] = useState([]);
@@ -204,9 +205,9 @@ export default function App() {
       let rows = data || [];
       const ids=[...new Set(rows.flatMap(row=>[row.white_user_id,row.black_user_id]).filter(Boolean))];
       if(ids.length){
-        const {data:ratingRows}=await supabase.from("profiles").select("id,elo").in("id",ids);
-        const ratings=Object.fromEntries((ratingRows||[]).map(row=>[row.id,row.elo||0]));
-        rows=rows.map(row=>({...row,white_elo:ratings[row.white_user_id]??null,black_elo:ratings[row.black_user_id]??null}));
+        const {data:ratingRows}=await supabase.from("profiles").select("id,elo,is_admin").in("id",ids);
+        const ratings=Object.fromEntries((ratingRows||[]).map(row=>[row.id,{elo:row.elo||0,isAdmin:row.is_admin===true}]));
+        rows=rows.map(row=>({...row,white_elo:ratings[row.white_user_id]?.elo??null,black_elo:ratings[row.black_user_id]?.elo??null,white_is_admin:ratings[row.white_user_id]?.isAdmin??false,black_is_admin:ratings[row.black_user_id]?.isAdmin??false}));
       }
       setLiveGames(rows);
       setSelectedLiveGameId(current => current && rows.some(row=>row.id===current) ? current : rows[0]?.id ?? null);
@@ -617,8 +618,8 @@ export default function App() {
       setLiveBotBusy(false);
       return;
     }
-    const adminColor = selectedLiveGame.white_user_id === user.id ? "w" : selectedLiveGame.black_user_id === user.id ? "b" : null;
-    if (!adminColor || selectedLiveGame.status !== "playing") return;
+    const adminColor = liveBotColor;
+    if (!["active","playing"].includes(selectedLiveGame.status)) return;
     let current;
     try { current = new Chess(selectedLiveGame.fen); } catch { return; }
     if (current.isGameOver() || current.turn() !== adminColor || liveBotBusy) return;
@@ -657,7 +658,7 @@ export default function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  },[page,isAdmin,user,selectedLiveGame,liveBotEnabledGameId,liveBotLevel]);
+  },[page,isAdmin,user,selectedLiveGame,liveBotEnabledGameId,liveBotLevel,liveBotColor]);
   let spectatorPosition = new Chess();
   if (selectedLiveGame?.fen) {
     try { spectatorPosition.load(selectedLiveGame.fen); } catch {}
@@ -669,7 +670,7 @@ export default function App() {
 
   return <div className="shell">
     <header className="header">
-      <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
+      <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>{isAdmin && <span className="admin-account-indicator">ADMIN</span>}
       <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("arcade")}>Arcade modes</button><button onClick={() => setPage("live")}>Find games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("rules")}>Rules</button>{isAdmin && <button onClick={() => setPage("admin")}>Admin</button>}{user ? <button onClick={() => setPage("account")}>Account</button> : <><button onClick={() => {setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button onClick={() => {setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></>}</nav>
     </header>
     <main>
@@ -724,15 +725,15 @@ export default function App() {
           <aside className="live-list">
             <h2>Games in your range <span>{rankedLiveGames.length}</span></h2>
             {rankedLiveGames.length===0 ? <><p className="muted">{liveGames.length?"No games match your search and rating range.":"No active player games found."} Try the Bot Gauntlet instead.</p><button className="primary full" onClick={()=>startGame("intermediate",randomBotNames[Math.floor(Math.random()*randomBotNames.length)])}>No match? Play a random bot</button></> : rankedLiveGames.map(item=><button key={item.id} className={"live-game-card "+(selectedLiveGameId===item.id?"active":"")} onClick={()=>setSelectedLiveGameId(item.id)}>
-              <strong>{item.white_username} <small>vs</small> {item.black_username}</strong>
+              <strong>{item.white_username} {item.white_is_admin && <em className="admin-player-badge">ADMIN</em>} <small>vs</small> {item.black_username} {item.black_is_admin && <em className="admin-player-badge">ADMIN</em>}</strong>
               <span>{Array.isArray(item.moves)?item.moves.length:0} moves · Live</span>
             </button>)}
           </aside>
           <div className="live-view">
             {selectedLiveGame ? <>
-              <div className="live-game-heading"><div><div className="eyebrow">NOW WATCHING</div><h2>{selectedLiveGame.white_username} vs {selectedLiveGame.black_username}</h2></div><span className="live-dot">LIVE</span></div>
+              <div className="live-game-heading"><div><div className="eyebrow">NOW WATCHING</div><h2>{selectedLiveGame.white_username} {selectedLiveGame.white_is_admin && <em className="admin-player-badge">ADMIN</em>} vs {selectedLiveGame.black_username} {selectedLiveGame.black_is_admin && <em className="admin-player-badge">ADMIN</em>}</h2></div><span className="live-dot">LIVE</span></div>
               <ChessBoard position={spectatorPosition} labelPrefix="Spectated chess board"/>
-              {isAdmin && user && (selectedLiveGame.white_user_id === user.id || selectedLiveGame.black_user_id === user.id) && <div className="admin-live-controls"><div><div className="eyebrow">ADMIN MATCH CONTROL</div><h3>Play for my side</h3><p className="muted">The bot only moves for your color in this match. Turn it off any time.</p></div><label>Bot difficulty<select value={liveBotLevel} onChange={event=>setLiveBotLevel(event.target.value)}><option value="beginner">Beginner</option><option value="easy">Easy</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="expert">Expert</option><option value="grandmaster">Grandmaster</option></select></label><button className={liveBotEnabledGameId===selectedLiveGame.id?"admin-danger":"primary"} onClick={()=>{setLiveBotEnabledGameId(liveBotEnabledGameId===selectedLiveGame.id?null:selectedLiveGame.id);setLiveBotMessage("");}}>{liveBotEnabledGameId===selectedLiveGame.id?"Turn bot off":"Turn bot on"}</button><span className="muted">{liveBotBusy?"Bot is choosing a move…":liveBotMessage || (liveBotEnabledGameId===selectedLiveGame.id?"Bot enabled. It waits for your turn.":"Bot is off.")}</span></div>}
+              {isAdmin && user && <div className="admin-live-controls"><div><div className="eyebrow">ADMIN MATCH CONTROL</div><h3>Control either side</h3><p className="muted">Choose which color the bot plays for. This works on any active match, even when you are spectating. Turn it off whenever you want.</p></div><label>Bot difficulty<select value={liveBotLevel} onChange={event=>setLiveBotLevel(event.target.value)}><option value="beginner">Beginner</option><option value="easy">Easy</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="expert">Expert</option><option value="grandmaster">Grandmaster</option></select></label><label>Play as<select value={liveBotColor} onChange={event=>setLiveBotColor(event.target.value)}><option value="w">White · {selectedLiveGame.white_username}</option><option value="b">Black · {selectedLiveGame.black_username}</option></select></label><button className={liveBotEnabledGameId===selectedLiveGame.id?"admin-danger":"primary"} onClick={()=>{setLiveBotEnabledGameId(liveBotEnabledGameId===selectedLiveGame.id?null:selectedLiveGame.id);setLiveBotMessage("");}}>{liveBotEnabledGameId===selectedLiveGame.id?"Turn bot off":"Turn bot on"}</button><span className="muted">{liveBotBusy?"Bot is choosing a move…":liveBotMessage || (liveBotEnabledGameId===selectedLiveGame.id?"Bot enabled for "+(liveBotColor==="w"?"White":"Black")+". It moves when that side is to play.":"Bot is off.")}</span><small className="admin-note">Bot strengths are practice difficulty settings, not official FIDE ratings or a Stockfish engine.</small></div>}
               <div className="move-history"><h3>Move history</h3>
                 {spectatorMoves.length===0 ? <p className="muted">No moves have been played yet.</p> : <div className="move-list">{spectatorMoves.map((move,index)=><span key={index}><small>{Math.floor(index/2)+1}{index%2===0?"." : "..."}</small>{String(move)}</span>)}</div>}
               </div>
