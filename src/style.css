@@ -304,3 +304,27 @@
 .live-board-admin-layout .admin-live-controls label{display:grid;gap:6px;font-size:12px;font-weight:700}
 .live-board-admin-layout .admin-live-controls select{width:100%;background:#101522;border:1px solid #46516a;border-radius:7px;color:#fff;padding:10px}
 @media(max-width:900px){.live-board-admin-layout{grid-template-columns:1fr}.live-board-admin-layout .admin-live-controls{max-width:none}}
+
+
+/* Simpler arcade layout */
+body{background:#111318}
+.header{backdrop-filter:none;background:#111318}
+.arcade-page h1{font-size:42px;letter-spacing:-1.4px}
+.arcade-groups{gap:34px}
+.arcade-groups>section>h2{font-size:20px;font-weight:600}
+.arcade-grid{gap:0;border-top:1px solid #ffffff20}
+.arcade-grid article{min-height:0;padding:17px 14px;background:transparent;border:0;border-bottom:1px solid #ffffff20;border-radius:0}
+.arcade-grid article small{color:#9da3ad;font-size:11px}
+.arcade-grid h3{font-family:"DM Sans",sans-serif;font-size:16px;font-weight:600;margin:7px 0}
+.arcade-grid p{font-size:13px;line-height:1.45;color:#aeb3bc;margin:0 0 12px}
+.arcade-play-button{margin-top:4px;max-width:150px}
+.arcade-grid .secondary{padding:9px 14px;border-radius:6px;background:#292d35;border:0}
+.four-player-wrap{gap:6px}
+.four-player-label{font-size:11px;font-weight:600;letter-spacing:0}
+.four-player-board{border:3px solid #24282d;border-radius:2px;box-shadow:none}
+.four-player-cell.light{background:#e6e1d5}
+.four-player-cell.dark{background:#819078}
+.four-player-legend{font-size:11px;color:#c5c8ce}
+.admin-autoplayer-panel{box-shadow:none;border-radius:6px}
+@media(max-width:850px){.arcade-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.arcade-grid{grid-template-columns:1fr}.arcade-page h1{font-size:34px}}
