@@ -49,7 +49,15 @@ function ChessBoard({position, labelPrefix="Chess board"}) {
 }
 
 export default function App() {
-  const [page,setPage] = useState(localStorage.getItem("cg-tutorial-done") ? "home" : "tutorial");
+  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/account":"account"};
+  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",account:"/account"};
+  const pageFromPath = () => routePages[window.location.pathname] || (localStorage.getItem("cg-tutorial-done") ? "home" : "tutorial");
+  const [page,setPageState] = useState(pageFromPath);
+  const setPage = (nextPage) => {
+    setPageState(nextPage);
+    const nextPath = pageRoutes[nextPage] || "/";
+    if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
+  };
   const [lesson,setLesson] = useState(0);
   const [game,setGame] = useState(() => new Chess());
   const [bot,setBot] = useState("pawnie");
@@ -64,6 +72,12 @@ export default function App() {
   const [liveGames,setLiveGames] = useState([]);
   const [selectedLiveGameId,setSelectedLiveGameId] = useState(null);
   const [liveError,setLiveError] = useState("");
+
+  useEffect(() => {
+    const handleBack = () => setPageState(pageFromPath());
+    window.addEventListener("popstate", handleBack);
+    return () => window.removeEventListener("popstate", handleBack);
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
