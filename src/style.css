@@ -293,3 +293,14 @@
 .admin-autoplayer-panel select{width:100%;background:#101522;border:1px solid #46516a;border-radius:7px;color:#fff;padding:10px}
 .admin-autoplayer-panel>small{font-size:11px;line-height:1.5;color:#b8c2d3}
 .admin-autoplayer-panel .status{color:#c4f36b}
+
+
+.live-board-admin-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,280px);gap:18px;align-items:start;margin-top:12px}
+.live-board-column{min-width:0}
+.live-board-column .board{width:100%;max-width:620px}
+.live-board-admin-layout .admin-live-controls{display:grid;gap:12px;margin:0;padding:16px;background:#182438;border:1px solid #c4f36b66;border-radius:10px}
+.live-board-admin-layout .admin-live-controls h3{margin:0 0 6px}
+.live-board-admin-layout .admin-live-controls p{font-size:12px;line-height:1.5;margin:0}
+.live-board-admin-layout .admin-live-controls label{display:grid;gap:6px;font-size:12px;font-weight:700}
+.live-board-admin-layout .admin-live-controls select{width:100%;background:#101522;border:1px solid #46516a;border-radius:7px;color:#fff;padding:10px}
+@media(max-width:900px){.live-board-admin-layout{grid-template-columns:1fr}.live-board-admin-layout .admin-live-controls{max-width:none}}
