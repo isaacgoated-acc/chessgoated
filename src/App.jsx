@@ -172,6 +172,23 @@ export default function App() {
   },[user]);
 
   useEffect(() => {
+    if (!user || !supabase) return;
+    let active = true;
+    supabase.from("player_bans")
+      .select("reason,expires_at")
+      .eq("user_id",user.id)
+      .maybeSingle()
+      .then(({data,error}) => {
+        if (!active || error || !data) return;
+        if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) return;
+        setAuthMessage("This account is banned: " + data.reason);
+        setPage("login");
+        supabase.auth.signOut();
+      });
+    return () => { active = false; };
+  },[user]);
+
+  useEffect(() => {
     if (page !== "account" || !user || !supabase) return;
     let active = true;
     setProfileLoading(true);
