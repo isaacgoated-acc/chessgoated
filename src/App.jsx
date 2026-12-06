@@ -372,7 +372,7 @@ export default function App() {
   async function searchPeople(event) {
     event.preventDefault();
     if (!supabase) { setPeopleError("Supabase is not connected."); return; }
-    const term = peopleQuery.trim().replace(/[,%()]/g,"");
+    const term = peopleQuery.trim().replace(/[^a-zA-Z0-9_ ]/g,"");
     if (!term) { setPeopleResults([]); setPeopleError("Enter a username, display name, or player ID."); return; }
     setPeopleLoading(true);
     setPeopleError("");
