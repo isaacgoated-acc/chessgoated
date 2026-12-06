@@ -176,3 +176,15 @@
 .rules-grid h2{font:600 18px "Space Grotesk";margin:0 0 9px}
 .rules-grid p{font-size:13px;line-height:1.7;color:#aeb5c8;margin:0}
 @media(max-width:700px){.admin-live-controls{grid-template-columns:1fr}.admin-live-controls>span{grid-column:1}.rules-grid{grid-template-columns:1fr}}
+
+.rank-subtitle{display:block;margin-top:4px;font-size:10px;line-height:1.3;color:#aeb5c8;font-weight:500}
+.game-comments{margin-top:24px;padding:18px;background:#171d29;border:1px solid #ffffff14;border-radius:10px}
+.game-comments h3{margin:6px 0 14px;font:600 18px "Space Grotesk"}
+.game-comment-list{display:grid;gap:9px;max-height:280px;overflow:auto;margin-bottom:14px}
+.game-comment-list article{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;padding:10px;background:#222a39;border-radius:7px;font-size:13px}
+.game-comment-list article b{color:#c4f36b}
+.game-comment-list article span{overflow-wrap:anywhere;color:#e5e7ed}
+.game-comment-list article small{color:#8995a8;font-size:10px}
+.game-comments form{display:flex;gap:9px}
+.game-comments input{flex:1;min-width:0;background:#101522;border:1px solid #3a4359;color:#fff;border-radius:8px;padding:12px}
+@media(max-width:520px){.game-comment-list article{grid-template-columns:1fr auto}.game-comment-list article span{grid-column:1/-1;grid-row:2}.game-comments form{flex-direction:column}}
