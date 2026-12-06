@@ -5,4 +5,4 @@ RUN npm install
 COPY . .
 RUN npm run build
 EXPOSE 10000
-CMD ["npm","start"]
+CMD ["node","server.mjs"]
