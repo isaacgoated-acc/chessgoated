@@ -36,6 +36,18 @@ function botMove(game, level) {
   return ranked[Math.floor(Math.random()*count)].move;
 }
 
+function ChessBoard({position, labelPrefix="Chess board"}) {
+  const board = position.board();
+  return <div className="board">{board.map((row,r)=>row.map((piece,c)=>{
+    const square=String.fromCharCode(97+c)+(8-r);
+    return <div key={square} aria-label={labelPrefix+" "+square} className={"square "+((r+c)%2?"dark":"light")}>
+      {piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}
+      {c===0&&<small>{8-r}</small>}
+      {r===7&&<i>{String.fromCharCode(97+c)}</i>}
+    </div>;
+  }))}</div>;
+}
+
 export default function App() {
   const [page,setPage] = useState(localStorage.getItem("cg-tutorial-done") ? "home" : "tutorial");
   const [lesson,setLesson] = useState(0);
@@ -49,6 +61,9 @@ export default function App() {
   const [password,setPassword] = useState("");
   const [authMode,setAuthMode] = useState("signin");
   const [authMessage,setAuthMessage] = useState("");
+  const [liveGames,setLiveGames] = useState([]);
+  const [selectedLiveGameId,setSelectedLiveGameId] = useState(null);
+  const [liveError,setLiveError] = useState("");
 
   useEffect(() => {
     if (!supabase) return;
@@ -56,6 +71,41 @@ export default function App() {
     const {data} = supabase.auth.onAuthStateChange((_event,session) => setUser(session?.user ?? null));
     return () => data.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (page !== "live") return;
+    if (!supabase) {
+      setLiveError("Live games need the Supabase connection.");
+      return;
+    }
+    let active = true;
+    const refresh = async () => {
+      const {data,error} = await supabase
+        .from("live_games")
+        .select("id,white_username,black_username,status,fen,moves,created_at,updated_at")
+        .eq("status","playing")
+        .order("updated_at",{ascending:false})
+        .limit(50);
+      if (!active) return;
+      if (error) {
+        setLiveError(error.message);
+        return;
+      }
+      setLiveError("");
+      const rows = data || [];
+      setLiveGames(rows);
+      setSelectedLiveGameId(current => current && rows.some(row=>row.id===current) ? current : rows[0]?.id ?? null);
+    };
+    refresh();
+    const channel = supabase
+      .channel("chessgoated-live-games")
+      .on("postgres_changes",{event:"*",schema:"public",table:"live_games"},refresh)
+      .subscribe();
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  },[page]);
 
   useEffect(() => {
     if (page !== "game" || game.turn() !== "b" || game.isGameOver()) return;
@@ -128,11 +178,18 @@ export default function App() {
     setAuthMessage(result.error?.message || (authMode === "signup" ? "Account created. Check your email if confirmation is enabled." : "Signed in!"));
   }
 
+  const selectedLiveGame = liveGames.find(item=>item.id===selectedLiveGameId) || null;
+  let spectatorPosition = new Chess();
+  if (selectedLiveGame?.fen) {
+    try { spectatorPosition.load(selectedLiveGame.fen); } catch {}
+  }
+  const spectatorMoves = Array.isArray(selectedLiveGame?.moves) ? selectedLiveGame.moves : [];
   const board = game.board();
+
   return <div className="shell">
     <header className="header">
       <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
-      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("account")}>{user ? "Account" : "Sign in"}</button></nav>
+      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("account")}>{user ? "Account" : "Sign in"}</button></nav>
     </header>
     <main>
       {page === "tutorial" && <section className="panel tutorial">
@@ -145,11 +202,35 @@ export default function App() {
       {page === "home" && <section className="hero">
         <div className="eyebrow">A FRIENDLY PLACE TO LEARN CHESS</div><h1>Learn the game.<br/><span>Make your moves.</span></h1>
         <p className="lead">Start with the basics, practice against friendly bots, and improve one move at a time.</p>
-        <div className="actions"><button className="primary" onClick={() => {setLesson(0);setPage("tutorial")}}>Start tutorial</button><button className="secondary" onClick={() => setPage("bots")}>Play a bot</button></div>
-        <div className="cards"><article><strong>♙</strong><h3>Beginner lessons</h3><p>Learn how each chess piece moves.</p></article><article><strong>♞</strong><h3>Friendly bots</h3><p>Start easy and work your way up.</p></article><article><strong>✦</strong><h3>Practice hints</h3><p>Get a suggestion during bot games.</p></article></div>
+        <div className="actions"><button className="primary" onClick={() => {setLesson(0);setPage("tutorial")}}>Start tutorial</button><button className="secondary" onClick={() => setPage("bots")}>Play a bot</button><button className="secondary" onClick={() => setPage("live")}>Watch live games</button></div>
+        <div className="cards"><article><strong>♙</strong><h3>Beginner lessons</h3><p>Learn how each chess piece moves.</p></article><article><strong>♞</strong><h3>Friendly bots</h3><p>Start easy and work your way up.</p></article><article><strong>✦</strong><h3>Live games</h3><p>Watch other players' games and follow every move.</p></article></div>
       </section>}
       {page === "bots" && <section className="wide"><div className="eyebrow">PRACTICE ROOM</div><h1>Choose your opponent</h1><p className="lead">New to chess? Start with Pawnie.</p><div className="bot-grid">{bots.map(item => <article className="bot-card" key={item.id}><div className="bot-icon">{item.id==="pawnie"?"♟":item.id==="knightley"?"♞":item.id==="bishop"?"♝":"♛"}</div><small>{item.level}</small><h2>{item.name}</h2><p>{item.detail}</p><button className="primary full" onClick={() => startGame(item.id)}>Play {item.name}</button></article>)}</div></section>}
       {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {bots.find(item=>item.id===bot)?.name}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);return <button key={square} aria-label={square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")}>{piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
+      {page === "live" && <section className="wide live-page">
+        <div className="eyebrow">SPECTATOR ROOM · LIVE UPDATES</div>
+        <h1>Live games</h1>
+        <p className="lead">Watch games in progress and see each move as it happens.</p>
+        {liveError && <p className="status">{liveError}</p>}
+        <div className="live-layout">
+          <aside className="live-list">
+            <h2>Games in progress <span>{liveGames.length}</span></h2>
+            {liveGames.length===0 ? <p className="muted">{supabase?"No live games right now. When players start public games, they'll appear here.":"Connect Supabase to load live games."}</p> : liveGames.map(item=><button key={item.id} className={"live-game-card "+(selectedLiveGameId===item.id?"active":"")} onClick={()=>setSelectedLiveGameId(item.id)}>
+              <strong>{item.white_username} <small>vs</small> {item.black_username}</strong>
+              <span>{Array.isArray(item.moves)?item.moves.length:0} moves · Live</span>
+            </button>)}
+          </aside>
+          <div className="live-view">
+            {selectedLiveGame ? <>
+              <div className="live-game-heading"><div><div className="eyebrow">NOW WATCHING</div><h2>{selectedLiveGame.white_username} vs {selectedLiveGame.black_username}</h2></div><span className="live-dot">LIVE</span></div>
+              <ChessBoard position={spectatorPosition} labelPrefix="Spectated chess board"/>
+              <div className="move-history"><h3>Move history</h3>
+                {spectatorMoves.length===0 ? <p className="muted">No moves have been played yet.</p> : <div className="move-list">{spectatorMoves.map((move,index)=><span key={index}><small>{Math.floor(index/2)+1}{index%2===0?"." : "..."}</small>{String(move)}</span>)}</div>}
+              </div>
+            </> : <div className="empty-live"><div>♟</div><h2>No game selected</h2><p>Choose a live game from the list to watch its board and moves.</p></div>}
+          </div>
+        </div>
+      </section>}
       {page === "account" && <section className="panel account"><div className="eyebrow">CHESSGOATED ACCOUNT</div><h1>{user?"You're signed in":authMode==="signin"?"Welcome back":"Create an account"}</h1>{user ? <><p className="lead">{user.email}</p><button className="secondary" onClick={() => supabase?.auth.signOut()}>Sign out</button></> : <><p className="lead">Accounts will use the separate ChessGoated Supabase project.</p><form onSubmit={authSubmit}><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Password<input type="password" minLength="6" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="primary full">Continue</button></form><button className="text-button" onClick={() => setAuthMode(authMode==="signin"?"signup":"signin")}>{authMode==="signin"?"Need an account? Sign up":"Already registered? Sign in"}</button>{authMessage&&<p className="status">{authMessage}</p>}{!supabase&&<p className="status">Supabase keys have not been added yet.</p>}</>}</section>}
     </main>
     <footer>ChessGoated · Learn at your own pace</footer>
