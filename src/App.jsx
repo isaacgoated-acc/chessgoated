@@ -491,6 +491,37 @@ export default function App() {
 
   const selectedLiveGame = liveGames.find(item=>item.id===selectedLiveGameId) || null;
 
+  async function postGameComment(event) {
+    event.preventDefault();
+    if (!supabase || !user || !selectedLiveGame || !commentDraft.trim()) return;
+    setCommentBusy(true);
+    setCommentMessage("");
+    const {data:profileData}=await supabase.from("profiles").select("username,display_name").eq("id",user.id).maybeSingle();
+    const username=profileData?.display_name||profileData?.username||"Player";
+    const {error}=await supabase.from("live_game_comments").insert({game_id:selectedLiveGame.id,user_id:user.id,username,body:commentDraft.trim()});
+    setCommentBusy(false);
+    if (error) { setCommentMessage(error.message); return; }
+    setCommentDraft("");
+    setCommentMessage("Comment sent.");
+  }
+
+  useEffect(() => {
+    if (page!=="live" || !selectedLiveGame || !supabase) { setLiveComments([]); return; }
+    let active=true;
+    const load=async()=>{
+      const {data,error}=await supabase.from("live_game_comments").select("id,username,body,created_at").eq("game_id",selectedLiveGame.id).order("created_at",{ascending:true}).limit(100);
+      if (!active) return;
+      if (!error) setLiveComments(data||[]);
+      else setCommentMessage(error.message);
+    };
+    load();
+    const channel=supabase.channel("live-comments-"+selectedLiveGame.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"live_game_comments",filter:"game_id=eq."+selectedLiveGame.id},payload=>{
+      if(active) setLiveComments(current=>current.some(item=>item.id===payload.new.id)?current:[...current,payload.new]);
+    }).subscribe();
+    return ()=>{active=false;supabase.removeChannel(channel);};
+  },[page,selectedLiveGame?.id]);
+
+
   useEffect(() => {
     if (page !== "live" || !isAdmin || !user || !selectedLiveGame || liveBotEnabledGameId !== selectedLiveGame.id) {
       setLiveBotBusy(false);
@@ -607,6 +638,15 @@ export default function App() {
               <div className="move-history"><h3>Move history</h3>
                 {spectatorMoves.length===0 ? <p className="muted">No moves have been played yet.</p> : <div className="move-list">{spectatorMoves.map((move,index)=><span key={index}><small>{Math.floor(index/2)+1}{index%2===0?"." : "..."}</small>{String(move)}</span>)}</div>}
               </div>
+              <section className="game-comments">
+                <div className="eyebrow">SPECTATOR CHAT</div><h3>Game comments</h3>
+                <div className="game-comment-list">
+                  {liveComments.length===0?<p className="muted">No comments yet. Keep it friendly.</p>:liveComments.map(comment=><article key={comment.id}><b>{comment.username}</b><span>{comment.body}</span><small>{new Date(comment.created_at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</small></article>)}
+                </div>
+                {user ? <form onSubmit={postGameComment}><input value={commentDraft} onChange={event=>setCommentDraft(event.target.value)} maxLength="280" placeholder="Write a respectful comment..." aria-label="Game comment"/><button className="primary" disabled={commentBusy||!commentDraft.trim()}>Send</button></form>:<p className="muted">Log in to comment.</p>}
+                {commentMessage&&<p className="status">{commentMessage}</p>}
+                <small className="muted">Links, spam, and abusive language are blocked before comments are saved.</small>
+              </section>
             </> : <div className="empty-live"><div>♟</div><h2>No game selected</h2><p>Choose a live game from the list to watch its board and moves.</p></div>}
           </div>
         </div>
