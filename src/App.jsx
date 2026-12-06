@@ -276,6 +276,14 @@ export default function App() {
   },[page,user]);
 
   useEffect(() => {
+    if (page !== "account" || !user || !supabase) { setModeRatings([]); return; }
+    let active = true;
+    supabase.from("ranked_mode_ratings").select("rating_pool,elo,peak_elo,wins,losses,draws,games_played").eq("user_id",user.id)
+      .then(({data,error}) => { if (active && !error) setModeRatings(data || []); });
+    return () => { active = false; };
+  },[page,user]);
+
+  useEffect(() => {
     if (page !== "profile" || !selectedPlayerId || !supabase) return;
     let active = true;
     setPlayerLoading(true);
@@ -648,7 +656,7 @@ export default function App() {
         <div className="tip"><b>Quick reminder</b><p>You can replay these lessons any time from the Tutorial button.</p></div>
         <div className="actions">{lesson>0 && <button className="secondary" onClick={() => setLesson(lesson-1)}>Back</button>}{lesson<lessons.length-1 ? <button className="primary" onClick={() => setLesson(lesson+1)}>Next lesson</button> : <button className="primary" onClick={beginTutorial}>Finish tutorial</button>}</div>
       </section>}
-      {page === "arcade" && <section className="wide arcade-page"><div className="eyebrow">CHESSGOATED ARCADE</div><h1>Chaos, teams & weird chess</h1><p className="lead">Rated modes have separate Team or Multiplayer ELO. Chaos modes are always unranked and never affect your Goat Climb rating.</p><div className="arcade-groups">{["Solo chaos","Multiplayer","Teams"].map(group=><section key={group}><h2>{group}</h2><div className="arcade-grid">{arcadeModes.filter(mode=>mode.group===group).map(mode=><article key={mode.name}><div className="eyebrow">{mode.players} PLAYERS</div><h3>{mode.name}</h3><p>{mode.description}</p><span className="mode-status">{mode.ratingPool==="team"?"Team ELO eligible":mode.ratingPool==="multiplayer"?"Multiplayer ELO eligible":"Unranked · Chaos mode"}</span></article>)}</div></section>)}</div><div className="tip"><b>Kid-friendly mode rules</b><p>No graphic effects, real-money gambling, loot-box purchases, or personal attacks. Random rewards are earned in-game and cosmetic-only where possible.</p></div></section>}
+      {page === "arcade" && <section className="wide arcade-page"><div className="eyebrow">CHESSGOATED ARCADE</div><h1>Chaos, teams & weird chess</h1><p className="lead">Rated modes have separate Team or Multiplayer ELO. Chaos modes are always unranked and never affect your Goat Climb rating.</p><div className="arcade-groups">{["Solo chaos","Multiplayer","Teams"].map(group=><section key={group}><h2>{group}</h2><div className="arcade-grid">{arcadeModes.filter(mode=>mode.group===group).map(mode=><article key={mode.name}><div className="eyebrow">{mode.players} PLAYERS</div><h3>{mode.name}</h3><p>{mode.description}</p><span className="mode-status">{mode.ratingPool==="team"?"Team ELO · ranked rules":mode.ratingPool==="multiplayer"?"Multiplayer ELO · ranked rules":"Unranked · Chaos mode"}</span></article>)}</div></section>)}</div><div className="tip"><b>Kid-friendly mode rules</b><p>No graphic effects, real-money gambling, loot-box purchases, or personal attacks. Random rewards are earned in-game and cosmetic-only where possible.</p></div></section>}
       {page === "home" && <section className="hero">
         <div className="eyebrow">A FRIENDLY PLACE TO LEARN CHESS</div><h1>Learn the game.<br/><span>Make your moves.</span></h1>
         <p className="lead">Start with the basics, practice against friendly bots, and improve one move at a time.</p>
@@ -736,6 +744,7 @@ export default function App() {
                 <div><strong>{profile.elo}</strong><span>Rating</span></div><div><strong>{getRank(profile.elo||0).name}</strong><span>Goat rank</span></div><div><strong>{profile.wins}</strong><span>Wins</span></div><div><strong>{profile.games_played}</strong><span>Games</span></div><div><strong>{profile.peak_elo}</strong><span>Peak rating</span></div>
               </div>
               <div className="account-actions"><button className="secondary" onClick={()=>openPlayer(profile.public_id)}>View public profile</button><button className="text-button" onClick={() => supabase?.auth.signOut()}>Sign out</button></div>
+              <div className="mode-rating-summary"><h3>Other rating pools</h3><div>{["team","multiplayer"].map(pool=>{const rating=modeRatings.find(item=>item.rating_pool===pool);return <article key={pool}><span>{pool==="team"?"Team ELO":"Multiplayer ELO"}</span><strong>{rating?.elo??"—"}</strong><small>{rating?rating.wins+"W · "+rating.losses+"L · "+rating.draws+"D":"Play a rated match to get placed"}</small></article>;})}</div></div>
             <div className="board-theme-unlocks"><div><div className="eyebrow">BOARD COLLECTION</div><h2>Board themes</h2><p className="muted">Unlock themes by climbing the Goat ranks.</p></div><div className="theme-unlock-grid">{boardThemes.map(theme=><article key={theme.name} className={profile.elo>=theme.min?"theme-unlocked":"theme-locked"}><strong>{theme.name}</strong><span>{profile.elo>=theme.min?"Unlocked":"Locked"} · {theme.rank}</span></article>)}</div></div>
             </div>
             <div className="account-edit">
