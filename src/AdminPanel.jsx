@@ -14,6 +14,7 @@ export default function AdminPanel({ supabase, user, onStartBot, onLeaderboard }
   const [checking, setChecking] = useState(true);
   const [players, setPlayers] = useState([]);
   const [bans, setBans] = useState([]);
+  const [fairPlayFlags, setFairPlayFlags] = useState([]);
   const [query, setQuery] = useState("");
   const [reason, setReason] = useState("Breaking ChessGoated rules");
   const [duration, setDuration] = useState("permanent");
@@ -25,9 +26,10 @@ export default function AdminPanel({ supabase, user, onStartBot, onLeaderboard }
   async function refresh() {
     if (!supabase || !user) return;
     setLoading(true);
-    const [profileResult, banResult, playerCount, matchCount, liveCount] = await Promise.all([
+    const [profileResult, banResult, flagResult, playerCount, matchCount, liveCount] = await Promise.all([
       supabase.from("profiles").select("id,public_id,username,display_name,elo,is_admin").order("public_id", { ascending: true }).limit(100),
       supabase.from("player_bans").select("id,user_id,reason,expires_at,created_at").order("created_at", { ascending: false }),
+      supabase.from("fair_play_flags").select("id,game_id,player_id,signal_code,severity,details,detected_at,review_status,review_note").order("detected_at", { ascending: false }).limit(100),
       supabase.from("profiles").select("id", { count: "exact", head: true }),
       supabase.from("matches").select("id", { count: "exact", head: true }),
       supabase.from("live_games").select("id", { count: "exact", head: true }).eq("status", "playing")
@@ -35,8 +37,10 @@ export default function AdminPanel({ supabase, user, onStartBot, onLeaderboard }
     setLoading(false);
     if (profileResult.error) { setMessage(profileResult.error.message); return; }
     if (banResult.error) { setMessage(banResult.error.message); return; }
+    if (flagResult.error) { setMessage(flagResult.error.message); return; }
     setPlayers(profileResult.data || []);
     setBans(banResult.data || []);
+    setFairPlayFlags(flagResult.data || []);
     setStats({ players: playerCount.count || 0, matches: matchCount.count || 0, live: liveCount.count || 0 });
     setMessage("");
   }
@@ -76,6 +80,19 @@ export default function AdminPanel({ supabase, user, onStartBot, onLeaderboard }
     if (error) setMessage(error.code === "23505" ? "This player already has a ban. Unban them first if it has expired." : error.message);
     else {
       setMessage("Player banned.");
+      refresh();
+    }
+  }
+
+  async function reviewFlag(flagId, reviewStatus) {
+    const { error } = await supabase.from("fair_play_flags").update({
+      review_status: reviewStatus,
+      reviewed_by: user.id,
+      review_note: reviewStatus === "cleared" ? "Reviewed by an administrator; no action taken." : "Requires further investigation."
+    }).eq("id", flagId);
+    if (error) setMessage(error.message);
+    else {
+      setMessage("Fair-play review updated.");
       refresh();
     }
   }
@@ -153,6 +170,19 @@ export default function AdminPanel({ supabase, user, onStartBot, onLeaderboard }
             <button className="secondary" onClick={() => unbanPlayer(ban.id)}>Remove ban</button>
           </article>;
         }) : <p className="muted">No ban records.</p>}
+      </div>
+    </div>
+
+    <div className="admin-section">
+      <div><div className="eyebrow">FAIR-PLAY MONITOR</div><h2>Review queue</h2><p className="muted">Review suspicious-pattern signals. A flag is not proof of cheating and must never trigger an automatic ban.</p></div>
+      <div className="admin-player-list">
+        {fairPlayFlags.length ? fairPlayFlags.map(flag => {
+          const player = players.find(item => item.id === flag.player_id);
+          return <article className="admin-player-row" key={flag.id}>
+            <div><strong>{player?.display_name || player?.username || "Player"} · {flag.severity.toUpperCase()}</strong><small>{flag.signal_code.replaceAll("_"," ")} · {new Date(flag.detected_at).toLocaleString()} · {flag.review_status}</small><small>Game: {flag.game_id}</small></div>
+            {flag.review_status === "pending" || flag.review_status === "reviewing" ? <><button className="secondary" onClick={() => reviewFlag(flag.id,"cleared")}>Clear</button><button className="admin-danger" onClick={() => reviewFlag(flag.id,"reviewing")}>Investigate</button></> : <span className="admin-ban-clear">{flag.review_status}</span>}
+          </article>;
+        }) : <p className="muted">No automated signals yet. Move telemetry and engine analysis are required before reliable detection can run.</p>}
       </div>
     </div>
 
