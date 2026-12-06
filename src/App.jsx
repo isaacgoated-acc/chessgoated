@@ -54,8 +54,8 @@ function ChessBoard({position, labelPrefix="Chess board"}) {
 }
 
 export default function App() {
-  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/login":"login","/signup":"signup","/players":"players","/admin":"admin"};
-  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",login:"/login",signup:"/signup",players:"/players",admin:"/admin"};
+  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/login":"login","/signup":"signup","/players":"players","/admin":"admin","/rules":"rules"};
+  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",login:"/login",signup:"/signup",players:"/players",admin:"/admin",rules:"/rules"};
   const pageFromPath = () => {
     const path = window.location.pathname;
     if (/^\/player\/\d+$/.test(path)) return "profile";
@@ -87,6 +87,10 @@ export default function App() {
   const [liveGames,setLiveGames] = useState([]);
   const [selectedLiveGameId,setSelectedLiveGameId] = useState(null);
   const [liveError,setLiveError] = useState("");
+  const [liveBotEnabledGameId,setLiveBotEnabledGameId] = useState(null);
+  const [liveBotLevel,setLiveBotLevel] = useState("intermediate");
+  const [liveBotBusy,setLiveBotBusy] = useState(false);
+  const [liveBotMessage,setLiveBotMessage] = useState("");
   const [leaderboardRows,setLeaderboardRows] = useState([]);
   const [leaderboardLoading,setLeaderboardLoading] = useState(false);
   const [leaderboardError,setLeaderboardError] = useState("");
@@ -134,7 +138,7 @@ export default function App() {
     const refresh = async () => {
       const {data,error} = await supabase
         .from("live_games")
-        .select("id,white_username,black_username,status,fen,moves,created_at,updated_at")
+        .select("id,white_user_id,black_user_id,white_username,black_username,status,fen,moves,pgn,position_version,created_at,updated_at")
         .eq("status","playing")
         .order("updated_at",{ascending:false})
         .limit(50);
@@ -477,6 +481,54 @@ export default function App() {
   }
 
   const selectedLiveGame = liveGames.find(item=>item.id===selectedLiveGameId) || null;
+
+  useEffect(() => {
+    if (page !== "live" || !isAdmin || !user || !selectedLiveGame || liveBotEnabledGameId !== selectedLiveGame.id) {
+      setLiveBotBusy(false);
+      return;
+    }
+    const adminColor = selectedLiveGame.white_user_id === user.id ? "w" : selectedLiveGame.black_user_id === user.id ? "b" : null;
+    if (!adminColor || selectedLiveGame.status !== "playing") return;
+    let current;
+    try { current = new Chess(selectedLiveGame.fen); } catch { return; }
+    if (current.isGameOver() || current.turn() !== adminColor || liveBotBusy) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLiveBotBusy(true);
+      const before = current.fen();
+      const move = botMove(current, liveBotLevel);
+      if (!move) {
+        setLiveBotBusy(false);
+        return;
+      }
+      const next = new Chess(before);
+      let played;
+      try { played = next.move({from:move.from,to:move.to,promotion:move.promotion || "q"}); }
+      catch {
+        setLiveBotBusy(false);
+        return;
+      }
+      const nextMoves = [...(Array.isArray(selectedLiveGame.moves) ? selectedLiveGame.moves : []), played.san];
+      const update = await supabase.from("live_games").update({
+        fen: next.fen(),
+        moves: nextMoves,
+        pgn: next.pgn(),
+        last_move: {from:played.from,to:played.to,san:played.san,color:played.color}
+      }).eq("id",selectedLiveGame.id)
+        .eq("position_version",selectedLiveGame.position_version)
+        .select("id")
+        .maybeSingle();
+      if (cancelled) return;
+      setLiveBotBusy(false);
+      if (update.error) setLiveBotMessage("Bot move failed: " + update.error.message);
+      else if (!update.data) setLiveBotMessage("The board changed before the bot moved. Waiting for the latest position.");
+      else setLiveBotMessage("Admin bot played " + played.san + ".");
+    },650);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  },[page,isAdmin,user,selectedLiveGame,liveBotEnabledGameId,liveBotLevel,liveBotBusy]);
   let spectatorPosition = new Chess();
   if (selectedLiveGame?.fen) {
     try { spectatorPosition.load(selectedLiveGame.fen); } catch {}
@@ -489,7 +541,7 @@ export default function App() {
   return <div className="shell">
     <header className="header">
       <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
-      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button>{isAdmin && <button onClick={() => setPage("admin")}>Admin</button>}{user ? <button onClick={() => setPage("account")}>Account</button> : <><button onClick={() => {setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button onClick={() => {setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></>}</nav>
+      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("rules")}>Rules</button>{isAdmin && <button onClick={() => setPage("admin")}>Admin</button>}{user ? <button onClick={() => setPage("account")}>Account</button> : <><button onClick={() => {setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button onClick={() => {setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></>}</nav>
     </header>
     <main>
       {page === "tutorial" && <section className="panel tutorial">
@@ -508,6 +560,7 @@ export default function App() {
       {page === "bots" && <section className="wide"><div className="eyebrow">PRACTICE ROOM</div><h1>Choose your opponent</h1><p className="lead">New to chess? Start with Pawnie.</p><div className="bot-grid">{bots.map(item => <article className="bot-card" key={item.id}><div className="bot-icon">{item.id==="pawnie"?"♟":item.id==="knightley"?"♞":item.id==="bishop"?"♝":"♛"}</div><small>{item.level}</small><h2>{item.name}</h2><p>{item.detail}</p><button className="primary full" onClick={() => startGame(item.id)}>Play {item.name}</button></article>)}</div></section>}
       {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {bots.find(item=>item.id===bot)?.name}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board-frame"><div className="board-topline"><span>{bots.find(item=>item.id===bot)?.name || "Opponent"}</span><span>Black</span></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);const isLastMove=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={(piece?(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]+", ":"")+square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")+(isLastMove?" last-move":"")}>{piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><div className="board-topline board-bottomline"><span>You</span><span>White</span></div></div>{pendingPromotion.length>0&&<div className="promotion-picker"><span>Choose a promotion</span>{pendingPromotion.map(move=><button key={move.promotion} onClick={()=>makePlayerMove(move)}>{icons["w"+move.promotion]}<small>{pieceNames[move.promotion]}</small></button>)}</div>}<p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="recent-moves"><h3>Moves</h3>{moveHistory.length===0?<p className="muted">The game has not started yet.</p>:<div className="recent-move-list">{Array.from({length:Math.ceil(moveHistory.length/2)},(_,index)=><div key={index}><span>{index+1}.</span><b>{moveHistory[index*2]}</b><b>{moveHistory[index*2+1]||"—"}</b></div>)}</div>}</div><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
       {page === "admin" && <AdminPanel supabase={supabase} user={user} onStartBot={startGame} onLeaderboard={() => setPage("leaderboard")}/>}
+      {page === "rules" && <section className="wide rules-page"><div className="eyebrow">CHESSGOATED COMMUNITY</div><h1>Fair-play rules</h1><p className="lead">Play honestly, respect other players, and keep ranked games fair.</p><div className="rules-grid"><article><h2>Play your own moves</h2><p>Do not use chess engines, outside assistance, move suggestions, or another person to choose moves during rated games unless the game mode explicitly allows it.</p></article><article><h2>No match manipulation</h2><p>Do not arrange fake wins, intentionally lose for rating changes, share accounts to influence results, or abuse matchmaking.</p></article><article><h2>Respect players</h2><p>No harassment, threats, hate speech, spam, impersonation, or attempts to disrupt another player's games.</p></article><article><h2>Keep accounts secure</h2><p>Do not exploit bugs, access other accounts, manipulate game data, or attempt to bypass a restriction.</p></article><article><h2>Fair-play reviews</h2><p>ChessGoated may review move patterns and available game telemetry. Automated signals are only indicators for review, not proof of cheating.</p></article><article><h2>Possible actions</h2><p>Confirmed violations may lead to a warning, game cancellation, temporary suspension, or permanent ban depending on severity.</p></article></div></section>}
       {page === "leaderboard" && <section className="wide leaderboard-page">
         <div className="eyebrow">CHESSGOATED RATINGS</div>
         <div className="leaderboard-heading"><div><h1>Leaderboard</h1><p className="lead">See how players stack up by rating.</p></div><button className="secondary" onClick={() => setPage("leaderboard")}>Refresh</button></div>
@@ -542,6 +595,7 @@ export default function App() {
             {selectedLiveGame ? <>
               <div className="live-game-heading"><div><div className="eyebrow">NOW WATCHING</div><h2>{selectedLiveGame.white_username} vs {selectedLiveGame.black_username}</h2></div><span className="live-dot">LIVE</span></div>
               <ChessBoard position={spectatorPosition} labelPrefix="Spectated chess board"/>
+              {isAdmin && user && (selectedLiveGame.white_user_id === user.id || selectedLiveGame.black_user_id === user.id) && <div className="admin-live-controls"><div><div className="eyebrow">ADMIN MATCH CONTROL</div><h3>Play for my side</h3><p className="muted">The bot only moves for your color in this match. Turn it off any time.</p></div><label>Bot difficulty<select value={liveBotLevel} onChange={event=>setLiveBotLevel(event.target.value)}><option value="beginner">Beginner</option><option value="easy">Easy</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="expert">Expert</option><option value="grandmaster">Grandmaster</option></select></label><button className={liveBotEnabledGameId===selectedLiveGame.id?"admin-danger":"primary"} onClick={()=>{setLiveBotEnabledGameId(liveBotEnabledGameId===selectedLiveGame.id?null:selectedLiveGame.id);setLiveBotMessage("");}}>{liveBotEnabledGameId===selectedLiveGame.id?"Turn bot off":"Turn bot on"}</button><span className="muted">{liveBotBusy?"Bot is choosing a move…":liveBotMessage || (liveBotEnabledGameId===selectedLiveGame.id?"Bot enabled. It waits for your turn.":"Bot is off.")}</span></div>}
               <div className="move-history"><h3>Move history</h3>
                 {spectatorMoves.length===0 ? <p className="muted">No moves have been played yet.</p> : <div className="move-list">{spectatorMoves.map((move,index)=><span key={index}><small>{Math.floor(index/2)+1}{index%2===0?"." : "..."}</small>{String(move)}</span>)}</div>}
               </div>
