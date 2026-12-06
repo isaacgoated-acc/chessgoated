@@ -17,7 +17,7 @@ const bots = [
   {id:"expert",name:"Expert Bot",level:"Expert",detail:"A challenging built-in practice setting."},
   {id:"grandmaster",name:"Grandmaster Bot",level:"Grandmaster",detail:"The strongest built-in practice setting."}
 ];
-const rankTiers = [{name:"Fresh Pawn",min:0},{name:"Board Walker",min:200},{name:"Fork Finder",min:400},{name:"Club Grinder",min:600},{name:"Tactical Threat",min:800},{name:"Candidate Master",min:1000},{name:"FIDE Master",min:1200},{name:"International Master",min:1400},{name:"Grandmaster",min:1600},{name:"Super GM",min:1800},{name:"Engine Killer",min:2000},{name:"4D Tactician",min:2200},{name:"Board Oracle",min:2400},{name:"Stockfish's Nightmare",min:2600},{name:"Chess Demigod",min:2800},{name:"The 64-Square Sovereign",min:3000},{name:"Omniscient Tactician",min:3200},{name:"Certified Goat",min:3400},{name:"isaac.. goated?",min:3600}];
+const rankTiers = [{name:"Fresh Pawn",min:0},{name:"Board Walker",min:200},{name:"Fork Finder",min:400},{name:"Club Grinder",min:600},{name:"Tactical Threat",min:800},{name:"Candidate Master",min:1000},{name:"FIDE Master",min:1200},{name:"International Master",min:1400},{name:"Grandmaster",min:1600},{name:"GM +1 · Super GM",min:1800},{name:"GM +2 · Engine Killer",min:2000},{name:"GM +3 · 4D Tactician",min:2200},{name:"GM +4 · Board Oracle",min:2400},{name:"GM +5 · Stockfish's Nightmare",min:2600},{name:"GM +6 · Chess Demigod",min:2800},{name:"GM +7 · The 64-Square Sovereign",min:3000},{name:"GM +8 · Omniscient Tactician",min:3200},{name:"GM +9 · Certified Goat",min:3400},{name:"GM +10 · isaac.. goated?",min:3600}];
 const getRank = elo => [...rankTiers].reverse().find(rank => (elo||0)>=rank.min) || rankTiers[0];
 const boardThemes = [
   {name:"Classic Wood",min:0,rank:"Fresh Pawn"},
