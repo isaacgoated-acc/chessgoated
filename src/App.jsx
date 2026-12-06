@@ -518,7 +518,6 @@ export default function App() {
         .eq("position_version",selectedLiveGame.position_version)
         .select("id")
         .maybeSingle();
-      if (cancelled) return;
       setLiveBotBusy(false);
       if (update.error) setLiveBotMessage("Bot move failed: " + update.error.message);
       else if (!update.data) setLiveBotMessage("The board changed before the bot moved. Waiting for the latest position.");
