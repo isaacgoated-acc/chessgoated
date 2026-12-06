@@ -204,3 +204,14 @@
 .matchmaking-filters input,.matchmaking-filters select{width:100%;min-width:0;padding:11px;background:#101522;border:1px solid #3a4359;border-radius:8px;color:#fff;font:inherit}
 @media(max-width:850px){.arcade-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.arcade-grid{grid-template-columns:1fr}.matchmaking-filters{flex-direction:column;align-items:stretch}}
+
+.board-theme-unlocks{margin-top:22px;padding:20px;background:#1a2030;border:1px solid #ffffff14;border-radius:12px}
+.board-theme-unlocks h2{font:600 20px "Space Grotesk";margin:5px 0}
+.theme-unlock-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.theme-unlock-grid article{display:grid;gap:7px;padding:13px;border-radius:9px;background:#222a39;border:1px solid #ffffff14}
+.theme-unlock-grid strong{font-size:13px}
+.theme-unlock-grid span{font-size:10px;color:#aeb5c8}
+.theme-unlocked{border-color:#c4f36b55!important}
+.theme-unlocked span{color:#c4f36b}
+.theme-locked{opacity:.65}
+@media(max-width:760px){.theme-unlock-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
