@@ -54,3 +54,24 @@
 .recent-move-list span{color:#9da8bc}
 .recent-move-list b{font-weight:600;color:#e8e5dc}
 @media(max-width:560px){.board-frame{padding:7px}.board-topline{padding-bottom:6px}.board-bottomline{padding:6px 2px 0}.square span{font-size:clamp(22px,8vw,43px)}}
+
+.leaderboard-page{width:100%;padding:8px 0}
+.leaderboard-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:24px}
+.leaderboard-heading h1{margin-bottom:8px}
+.leaderboard-table{width:100%;overflow:hidden;border:1px solid #ffffff18;border-radius:8px;background:#171d29}
+.leaderboard-row{display:grid;grid-template-columns:70px minmax(180px,1.7fr) minmax(90px,.8fr) minmax(100px,1fr) minmax(70px,.6fr);align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid #ffffff12;color:#d9deea;font-size:14px}
+.leaderboard-row:last-child{border-bottom:0}
+.leaderboard-head{background:#252d3b;color:#aeb8c9;font-size:11px;text-transform:uppercase;letter-spacing:1px;font-weight:700}
+.leaderboard-row.my-rank{background:#252e25}
+.rank-number{font-weight:700;color:#c4f36b}
+.leader-player{display:flex;align-items:center;gap:11px;min-width:0}
+.player-avatar{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:#343e4b;color:#f2eddf;font-weight:700}
+.leader-player>span:last-child{display:grid;gap:3px;min-width:0}
+.leader-player b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f1f0e9}
+.leader-player small{color:#8995a8;font-size:11px}
+.rating-number{font-size:17px;color:#c4f36b}
+.record-number{font-variant-numeric:tabular-nums}
+.record-number b{color:#c4f36b}
+.leaderboard-empty{padding:34px 20px;text-align:center}
+.leaderboard-note{font-size:12px;color:#8490a3;margin-top:13px}
+@media(max-width:650px){.leaderboard-row{grid-template-columns:42px minmax(105px,1fr) 65px;gap:8px;padding:12px 10px;font-size:12px}.leaderboard-head span:nth-child(4),.leaderboard-head span:nth-child(5),.leaderboard-row span:nth-child(4),.leaderboard-row span:nth-child(5){display:none}.leaderboard-heading{align-items:flex-start}.leaderboard-heading .secondary{padding:10px 12px}}
