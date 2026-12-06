@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Chess } from "chess.js";
 import { supabase } from "./lib/supabaseClient";
+import AdminPanel from "./AdminPanel";
 
 const lessons = [
   ["Welcome to chess", "Chess is a two-player game. White moves first. Your goal is to checkmate the other king."],
@@ -9,10 +10,12 @@ const lessons = [
   ["Ready to practice", "Take your time, protect your pieces, and look at what your opponent's last move changed. Now try a friendly bot game."]
 ];
 const bots = [
-  {id:"pawnie",name:"Pawnie",level:"Very easy",detail:"A gentle first opponent."},
-  {id:"knightley",name:"Knightley",level:"Easy",detail:"Looks for simple captures."},
-  {id:"bishop",name:"Bishop",level:"Medium",detail:"Pays attention to checks and captures."},
-  {id:"grandmaster",name:"Grandmaster",level:"Challenge",detail:"A tougher practice challenge."}
+  {id:"beginner",name:"Beginner Bot",level:"Beginner",detail:"A relaxed opponent for learning the basics."},
+  {id:"easy",name:"Easy Bot",level:"Easy",detail:"Starts to notice simple captures."},
+  {id:"intermediate",name:"Intermediate Bot",level:"Intermediate",detail:"Looks for checks, captures, and safer moves."},
+  {id:"advanced",name:"Advanced Bot",level:"Advanced",detail:"Chooses stronger moves more consistently."},
+  {id:"expert",name:"Expert Bot",level:"Expert",detail:"A challenging built-in practice setting."},
+  {id:"grandmaster",name:"Grandmaster Bot",level:"Grandmaster",detail:"The strongest built-in practice setting."}
 ];
 const icons = {wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
 const values = {p:1,n:3,b:3,r:5,q:9,k:100};
@@ -21,19 +24,21 @@ const pieceNames = {p:"Pawn",n:"Knight",b:"Bishop",r:"Rook",q:"Queen",k:"King"};
 function botMove(game, level) {
   const moves = game.moves({verbose:true});
   if (!moves.length) return null;
-  if (level === "pawnie") return moves[Math.floor(Math.random()*moves.length)];
+  if (level === "beginner") return moves[Math.floor(Math.random()*moves.length)];
+  const noise = {easy:4,intermediate:2.2,advanced:1.1,expert:0.35,grandmaster:0.05}[level] ?? 2;
+  const shortlist = {easy:8,intermediate:5,advanced:3,expert:2,grandmaster:1}[level] ?? 5;
   const ranked = moves.map(move => {
-    let score = Math.random() * (level === "knightley" ? 3 : 0.8);
+    let score = Math.random() * noise;
     if (move.captured) score += values[move.captured] * 1.5;
     if (move.promotion) score += 8;
     const copy = new Chess(game.fen());
     copy.move(move);
     if (copy.isCheck()) score += 2;
     if (copy.isCheckmate()) score += 1000;
+    if (copy.isDraw()) score -= 1;
     return {move,score};
   }).sort((a,b) => b.score-a.score);
-  const count = level === "knightley" ? Math.min(4,ranked.length) : level === "bishop" ? Math.min(2,ranked.length) : 1;
-  return ranked[Math.floor(Math.random()*count)].move;
+  return ranked[Math.floor(Math.random()*Math.min(shortlist,ranked.length))].move;
 }
 
 function ChessBoard({position, labelPrefix="Chess board"}) {
@@ -49,8 +54,8 @@ function ChessBoard({position, labelPrefix="Chess board"}) {
 }
 
 export default function App() {
-  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/login":"login","/signup":"signup","/players":"players"};
-  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",login:"/login",signup:"/signup",players:"/players"};
+  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/login":"login","/signup":"signup","/players":"players","/admin":"admin"};
+  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",login:"/login",signup:"/signup",players:"/players",admin:"/admin"};
   const pageFromPath = () => {
     const path = window.location.pathname;
     if (/^\/player\/\d+$/.test(path)) return "profile";
@@ -74,6 +79,7 @@ export default function App() {
   const [pendingPromotion,setPendingPromotion] = useState([]);
   const [hint,setHint] = useState("");
   const [user,setUser] = useState(null);
+  const [isAdmin,setIsAdmin] = useState(false);
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [authMode,setAuthMode] = useState(() => window.location.pathname === "/signup" ? "signup" : "signin");
@@ -152,6 +158,18 @@ export default function App() {
       supabase.removeChannel(channel);
     };
   },[page]);
+
+  useEffect(() => {
+    if (!user || !supabase) {
+      setIsAdmin(false);
+      return;
+    }
+    let active = true;
+    supabase.from("profiles").select("is_admin").eq("id",user.id).maybeSingle().then(({data,error}) => {
+      if (active) setIsAdmin(!error && data?.is_admin === true);
+    });
+    return () => { active = false; };
+  },[user]);
 
   useEffect(() => {
     if (page !== "account" || !user || !supabase) return;
@@ -454,7 +472,7 @@ export default function App() {
   return <div className="shell">
     <header className="header">
       <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
-      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button>{user ? <button onClick={() => setPage("account")}>Account</button> : <><button onClick={() => {setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button onClick={() => {setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></>}</nav>
+      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button>{isAdmin && <button onClick={() => setPage("admin")}>Admin</button>}{user ? <button onClick={() => setPage("account")}>Account</button> : <><button onClick={() => {setAuthMode("signin");setAuthMessage("");setPage("login");}}>Log in</button><button onClick={() => {setAuthMode("signup");setAuthMessage("");setPage("signup");}}>Sign up</button></>}</nav>
     </header>
     <main>
       {page === "tutorial" && <section className="panel tutorial">
@@ -472,6 +490,7 @@ export default function App() {
       </section>}
       {page === "bots" && <section className="wide"><div className="eyebrow">PRACTICE ROOM</div><h1>Choose your opponent</h1><p className="lead">New to chess? Start with Pawnie.</p><div className="bot-grid">{bots.map(item => <article className="bot-card" key={item.id}><div className="bot-icon">{item.id==="pawnie"?"♟":item.id==="knightley"?"♞":item.id==="bishop"?"♝":"♛"}</div><small>{item.level}</small><h2>{item.name}</h2><p>{item.detail}</p><button className="primary full" onClick={() => startGame(item.id)}>Play {item.name}</button></article>)}</div></section>}
       {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {bots.find(item=>item.id===bot)?.name}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board-frame"><div className="board-topline"><span>{bots.find(item=>item.id===bot)?.name || "Opponent"}</span><span>Black</span></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);const isLastMove=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={(piece?(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]+", ":"")+square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")+(isLastMove?" last-move":"")}>{piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><div className="board-topline board-bottomline"><span>You</span><span>White</span></div></div>{pendingPromotion.length>0&&<div className="promotion-picker"><span>Choose a promotion</span>{pendingPromotion.map(move=><button key={move.promotion} onClick={()=>makePlayerMove(move)}>{icons["w"+move.promotion]}<small>{pieceNames[move.promotion]}</small></button>)}</div>}<p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="recent-moves"><h3>Moves</h3>{moveHistory.length===0?<p className="muted">The game has not started yet.</p>:<div className="recent-move-list">{Array.from({length:Math.ceil(moveHistory.length/2)},(_,index)=><div key={index}><span>{index+1}.</span><b>{moveHistory[index*2]}</b><b>{moveHistory[index*2+1]||"—"}</b></div>)}</div>}</div><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
+      {page === "admin" && <AdminPanel supabase={supabase} user={user} onStartBot={startGame} onLeaderboard={() => setPage("leaderboard")}/>}
       {page === "leaderboard" && <section className="wide leaderboard-page">
         <div className="eyebrow">CHESSGOATED RATINGS</div>
         <div className="leaderboard-heading"><div><h1>Leaderboard</h1><p className="lead">See how players stack up by rating.</p></div><button className="secondary" onClick={() => setPage("leaderboard")}>Refresh</button></div>
