@@ -89,6 +89,7 @@ export default function App() {
   const [profileMessage,setProfileMessage] = useState("");
   const [profileUsername,setProfileUsername] = useState("");
   const [profileDisplayName,setProfileDisplayName] = useState("");
+  const [profileAvatarUrl,setProfileAvatarUrl] = useState("");
   const [peopleQuery,setPeopleQuery] = useState("");
   const [peopleResults,setPeopleResults] = useState([]);
   const [peopleLoading,setPeopleLoading] = useState(false);
@@ -167,6 +168,7 @@ export default function App() {
         setProfile(data);
         setProfileUsername(data.username || "");
         setProfileDisplayName(data.display_name || "");
+        setProfileAvatarUrl(data.avatar_url || "");
         setProfileMessage("");
       });
     return () => { active = false; };
@@ -353,9 +355,14 @@ export default function App() {
       setProfileMessage("Display name must be 24 characters or less.");
       return;
     }
+    const avatarUrl = profileAvatarUrl.trim();
+    if (avatarUrl && (!/^https:\/\//i.test(avatarUrl) || avatarUrl.length > 500)) {
+      setProfileMessage("Avatar URL must be a valid HTTPS link under 500 characters.");
+      return;
+    }
     setProfileMessage("Saving...");
     const {data,error} = await supabase.from("profiles")
-      .update({username,display_name:displayName || null})
+      .update({username,display_name:displayName || null,avatar_url:avatarUrl || null})
       .eq("id",user.id)
       .select("id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,created_at")
       .single();
@@ -366,6 +373,7 @@ export default function App() {
     setProfile(data);
     setProfileUsername(data.username || "");
     setProfileDisplayName(data.display_name || "");
+    setProfileAvatarUrl(data.avatar_url || "");
     setProfileMessage("Profile saved.");
   }
 
@@ -500,7 +508,7 @@ export default function App() {
           {profileLoading ? <p className="muted">Loading your account...</p> : profile && <>
             <div className="account-overview">
               <div className="account-identity">
-                <div className="account-avatar">{(profile.display_name||profile.username||user.email||"P").slice(0,1).toUpperCase()}</div>
+                <div className="account-avatar">{profile.avatar_url?<img src={profile.avatar_url} alt="Your avatar"/>:(profile.display_name||profile.username||user.email||"P").slice(0,1).toUpperCase()}</div>
                 <div><h1>{profile.display_name || profile.username || "Your chess profile"}</h1><p>@{profile.username || "choose-a-username"} · Player ID <strong>#{profile.public_id}</strong></p></div>
               </div>
               <div className="account-stats">
