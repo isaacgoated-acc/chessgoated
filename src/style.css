@@ -215,3 +215,8 @@
 .theme-unlocked span{color:#c4f36b}
 .theme-locked{opacity:.65}
 @media(max-width:760px){.theme-unlock-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+.rating-pool-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+.rating-pool-tabs button{padding:10px 15px;border:1px solid #ffffff20;border-radius:8px;background:#1a2030;color:#c4cada;font:600 12px "DM Sans"}
+.rating-pool-tabs button.active{background:#293522;border-color:#c4f36b;color:#c4f36b}
