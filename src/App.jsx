@@ -63,6 +63,7 @@ export default function App() {
   const [bot,setBot] = useState("pawnie");
   const [selected,setSelected] = useState(null);
   const [targets,setTargets] = useState([]);
+  const [pendingPromotion,setPendingPromotion] = useState([]);
   const [hint,setHint] = useState("");
   const [user,setUser] = useState(null);
   const [email,setEmail] = useState("");
@@ -147,27 +148,38 @@ export default function App() {
     setGame(new Chess());
     setSelected(null);
     setTargets([]);
+    setPendingPromotion([]);
     setHint("You are White. Click one of your pieces to see where it can move.");
     setPage("game");
   }
 
+  function makePlayerMove(move) {
+    const next = new Chess(game.fen());
+    try {
+      next.move({from:move.from,to:move.to,promotion:move.promotion || "q"});
+      setGame(next);
+      setSelected(null);
+      setTargets([]);
+      setPendingPromotion([]);
+      setHint(next.isGameOver() ? "Game finished. Nice practice!" : "Move made. Watch the bot's reply.");
+    } catch {}
+  }
+
   function clickSquare(square) {
-    if (game.isGameOver() || game.turn() !== "w") return;
+    if (game.isGameOver() || game.turn() !== "w" || pendingPromotion.length) return;
     if (selected && targets.includes(square)) {
-      const next = new Chess(game.fen());
-      try {
-        next.move({from:selected,to:square,promotion:"q"});
-        setGame(next);
-        setSelected(null);
-        setTargets([]);
-        setHint(next.isGameOver() ? "Game finished. Nice practice!" : "Move made. Watch the bot's reply.");
-      } catch {}
+      const choices = game.moves({square:selected,verbose:true}).filter(move => move.to === square);
+      if (choices.some(move => move.promotion)) {
+        setPendingPromotion(choices);
+        return;
+      }
+      if (choices[0]) makePlayerMove(choices[0]);
       return;
     }
     const piece = game.get(square);
     if (piece?.color === "w") {
       setSelected(square);
-      setTargets(game.moves({square,verbose:true}).map(move => move.to));
+      setTargets([...new Set(game.moves({square,verbose:true}).map(move => move.to))]);
     } else {
       setSelected(null);
       setTargets([]);
@@ -199,6 +211,8 @@ export default function App() {
   }
   const spectatorMoves = Array.isArray(selectedLiveGame?.moves) ? selectedLiveGame.moves : [];
   const board = game.board();
+  const lastMove = game.history({verbose:true}).at(-1);
+  const moveHistory = game.history();
 
   return <div className="shell">
     <header className="header">
@@ -220,7 +234,7 @@ export default function App() {
         <div className="cards"><article><strong>♙</strong><h3>Beginner lessons</h3><p>Learn how each chess piece moves.</p></article><article><strong>♞</strong><h3>Friendly bots</h3><p>Start easy and work your way up.</p></article><article><strong>✦</strong><h3>Live games</h3><p>Watch other players' games and follow every move.</p></article></div>
       </section>}
       {page === "bots" && <section className="wide"><div className="eyebrow">PRACTICE ROOM</div><h1>Choose your opponent</h1><p className="lead">New to chess? Start with Pawnie.</p><div className="bot-grid">{bots.map(item => <article className="bot-card" key={item.id}><div className="bot-icon">{item.id==="pawnie"?"♟":item.id==="knightley"?"♞":item.id==="bishop"?"♝":"♛"}</div><small>{item.level}</small><h2>{item.name}</h2><p>{item.detail}</p><button className="primary full" onClick={() => startGame(item.id)}>Play {item.name}</button></article>)}</div></section>}
-      {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {bots.find(item=>item.id===bot)?.name}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);return <button key={square} aria-label={square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")}>{piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
+      {page === "game" && <section className="game-layout"><div><div className="game-title"><div><div className="eyebrow">BOT PRACTICE</div><h1>You vs {bots.find(item=>item.id===bot)?.name}</h1></div><button className="secondary" onClick={() => startGame(bot)}>Restart</button></div><div className="board-frame"><div className="board-topline"><span>{bots.find(item=>item.id===bot)?.name || "Opponent"}</span><span>Black</span></div><div className="board">{board.map((row,r)=>row.map((piece,c)=>{const square=String.fromCharCode(97+c)+(8-r);const isLastMove=lastMove&&(lastMove.from===square||lastMove.to===square);return <button key={square} aria-label={(piece?(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]+", ":"")+square} onClick={() => clickSquare(square)} className={"square "+((r+c)%2?"dark":"light")+(selected===square?" selected":"")+(targets.includes(square)?" target":"")+(isLastMove?" last-move":"")}>{piece && <span title={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} aria-label={(piece.color==="w"?"White ":"Black ")+pieceNames[piece.type]} className={piece.color==="w"?"white-piece":"black-piece"}>{icons[piece.color+piece.type]}</span>}{c===0&&<small>{8-r}</small>}{r===7&&<i>{String.fromCharCode(97+c)}</i>}</button>}))}</div><div className="board-topline board-bottomline"><span>You</span><span>White</span></div></div>{pendingPromotion.length>0&&<div className="promotion-picker"><span>Choose a promotion</span>{pendingPromotion.map(move=><button key={move.promotion} onClick={()=>makePlayerMove(move)}>{icons["w"+move.promotion]}<small>{pieceNames[move.promotion]}</small></button>)}</div>}<p className="turn">{game.isGameOver()?"Game over":game.turn()==="w"?"Your turn · White":"Bot's turn · Black"}</p></div><aside className="coach"><div className="eyebrow">GAME COACH</div><h2>Keep learning</h2><p>{hint}</p><button className="primary full" onClick={moveHint} disabled={game.isGameOver()||game.turn()!=="w"}>Suggest a move</button><div className="recent-moves"><h3>Moves</h3>{moveHistory.length===0?<p className="muted">The game has not started yet.</p>:<div className="recent-move-list">{Array.from({length:Math.ceil(moveHistory.length/2)},(_,index)=><div key={index}><span>{index+1}.</span><b>{moveHistory[index*2]}</b><b>{moveHistory[index*2+1]||"—"}</b></div>)}</div>}</div><div className="tip"><b>Beginner tip</b><p>Try to control the middle and keep your pieces protected.</p></div><button className="text-button" onClick={() => setPage("bots")}>Choose another bot</button></aside></section>}
       {page === "live" && <section className="wide live-page">
         <div className="eyebrow">SPECTATOR ROOM · LIVE UPDATES</div>
         <h1>Live games</h1>
