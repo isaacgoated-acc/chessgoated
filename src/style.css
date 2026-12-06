@@ -251,3 +251,11 @@
 .mode-rating-summary>div{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:900px){.home-rating-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.mode-rating-summary>div{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.home-ratings{padding:16px;margin-top:30px}.home-ratings-heading{align-items:flex-start;flex-direction:column}.home-rating-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mode-rating-summary>div{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+.admin-account-indicator{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border-radius:999px;background:#c4f36b;color:#17200c;font-size:10px;font-weight:800;letter-spacing:1.2px}
+.admin-player-badge{display:inline-flex;vertical-align:middle;align-items:center;margin-left:5px;padding:3px 6px;border:1px solid #c4f36b66;border-radius:5px;background:#c4f36118;color:#c4f36b;font:800 9px "DM Sans";letter-spacing:.8px;font-style:normal}
+.admin-live-controls{grid-template-columns:minmax(0,1fr) minmax(150px,190px) minmax(150px,190px) auto}
+.admin-live-controls .admin-note{grid-column:1/-1}
+@media(max-width:760px){.admin-live-controls{grid-template-columns:1fr 1fr}.admin-live-controls>div,.admin-live-controls>span,.admin-live-controls>.admin-note{grid-column:1/-1}}
+@media(max-width:520px){.admin-live-controls{grid-template-columns:1fr}.admin-live-controls>div,.admin-live-controls>span,.admin-live-controls>.admin-note{grid-column:1}.header{gap:8px;padding:0 12px}.admin-account-indicator{font-size:8px;padding:5px 7px}nav{overflow-x:auto;max-width:65vw}}
