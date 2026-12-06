@@ -49,10 +49,18 @@ function ChessBoard({position, labelPrefix="Chess board"}) {
 }
 
 export default function App() {
-  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account"};
-  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account"};
-  const pageFromPath = () => routePages[window.location.pathname] || (localStorage.getItem("cg-tutorial-done") ? "home" : "tutorial");
+  const routePages = {"/":"home","/tutorial":"tutorial","/play":"bots","/play/bot":"game","/live":"live","/leaderboard":"leaderboard","/account":"account","/players":"players"};
+  const pageRoutes = {home:"/",tutorial:"/tutorial",bots:"/play",game:"/play/bot",live:"/live",leaderboard:"/leaderboard",account:"/account",players:"/players"};
+  const pageFromPath = () => {
+    const path = window.location.pathname;
+    if (/^\\/player\\/\\d+$/.test(path)) return "profile";
+    return routePages[path] || (localStorage.getItem("cg-tutorial-done") ? "home" : "tutorial");
+  };
   const [page,setPageState] = useState(pageFromPath);
+  const [selectedPlayerId,setSelectedPlayerId] = useState(() => {
+    const match = window.location.pathname.match(/^\\/player\\/(\\d+)$/);
+    return match ? Number(match[1]) : null;
+  });
   const setPage = (nextPage) => {
     setPageState(nextPage);
     const nextPath = pageRoutes[nextPage] || "/";
@@ -76,9 +84,27 @@ export default function App() {
   const [leaderboardRows,setLeaderboardRows] = useState([]);
   const [leaderboardLoading,setLeaderboardLoading] = useState(false);
   const [leaderboardError,setLeaderboardError] = useState("");
+  const [profile,setProfile] = useState(null);
+  const [profileLoading,setProfileLoading] = useState(false);
+  const [profileMessage,setProfileMessage] = useState("");
+  const [profileUsername,setProfileUsername] = useState("");
+  const [profileDisplayName,setProfileDisplayName] = useState("");
+  const [peopleQuery,setPeopleQuery] = useState("");
+  const [peopleResults,setPeopleResults] = useState([]);
+  const [peopleLoading,setPeopleLoading] = useState(false);
+  const [peopleError,setPeopleError] = useState("");
+  const [viewedPlayer,setViewedPlayer] = useState(null);
+  const [playerMatches,setPlayerMatches] = useState([]);
+  const [playerBotGames,setPlayerBotGames] = useState([]);
+  const [playerLoading,setPlayerLoading] = useState(false);
+  const [playerError,setPlayerError] = useState("");
 
   useEffect(() => {
-    const handleBack = () => setPageState(pageFromPath());
+    const handleBack = () => {
+      const match = window.location.pathname.match(/^\\/player\\/(\\d+)$/);
+      setSelectedPlayerId(match ? Number(match[1]) : null);
+      setPageState(pageFromPath());
+    };
     window.addEventListener("popstate", handleBack);
     return () => window.removeEventListener("popstate", handleBack);
   }, []);
@@ -124,6 +150,84 @@ export default function App() {
       supabase.removeChannel(channel);
     };
   },[page]);
+
+  useEffect(() => {
+    if (page !== "account" || !user || !supabase) return;
+    let active = true;
+    setProfileLoading(true);
+    supabase.from("profiles")
+      .select("id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,created_at")
+      .eq("id",user.id)
+      .single()
+      .then(({data,error}) => {
+        if (!active) return;
+        setProfileLoading(false);
+        if (error) { setProfileMessage(error.message); return; }
+        setProfile(data);
+        setProfileUsername(data.username || "");
+        setProfileDisplayName(data.display_name || "");
+        setProfileMessage("");
+      });
+    return () => { active = false; };
+  },[page,user]);
+
+  useEffect(() => {
+    if (page !== "profile" || !selectedPlayerId || !supabase) return;
+    let active = true;
+    setPlayerLoading(true);
+    setPlayerError("");
+    setViewedPlayer(null);
+    setPlayerMatches([]);
+    setPlayerBotGames([]);
+    const loadPlayer = async () => {
+      const {data:player,error} = await supabase.from("profiles")
+        .select("id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,created_at")
+        .eq("public_id",selectedPlayerId)
+        .maybeSingle();
+      if (!active) return;
+      if (error || !player) {
+        setPlayerLoading(false);
+        setPlayerError(error?.message || "We couldn't find a player with that ID.");
+        return;
+      }
+      setViewedPlayer(player);
+      const matchFilter = "white_user_id.eq." + player.id + ",black_user_id.eq." + player.id;
+      const {data:matches,error:matchError} = await supabase.from("matches")
+        .select("id,white_user_id,black_user_id,result,pgn,rated,created_at")
+        .or(matchFilter)
+        .order("created_at",{ascending:false})
+        .limit(30);
+      if (!active) return;
+      if (matchError) {
+        setPlayerError(matchError.message);
+      } else {
+        const opponentIds = [...new Set((matches || []).map(match => match.white_user_id === player.id ? match.black_user_id : match.white_user_id))];
+        let opponents = [];
+        if (opponentIds.length) {
+          const {data} = await supabase.from("profiles").select("id,public_id,username,display_name").in("id",opponentIds);
+          opponents = data || [];
+        }
+        const opponentMap = Object.fromEntries(opponents.map(item => [item.id,item]));
+        setPlayerMatches((matches || []).map(match => {
+          const opponentId = match.white_user_id === player.id ? match.black_user_id : match.white_user_id;
+          const opponent = opponentMap[opponentId];
+          return {...match,opponentName:opponent?.display_name || opponent?.username || "Player",opponentPublicId:opponent?.public_id};
+        }));
+      }
+      if (user?.id === player.id) {
+        const {data:games,error:gamesError} = await supabase.from("games")
+          .select("id,opponent_type,pgn,result,moves_count,created_at")
+          .eq("user_id",player.id)
+          .order("created_at",{ascending:false})
+          .limit(30);
+        if (!active) return;
+        if (!gamesError) setPlayerBotGames(games || []);
+      }
+      if (active) setPlayerLoading(false);
+    };
+    loadPlayer();
+    return () => { active = false; };
+  },[page,selectedPlayerId,user]);
 
   useEffect(() => {
     if (page !== "leaderboard") return;
@@ -217,6 +321,65 @@ export default function App() {
     setHint(suggestion ? "Practice hint: consider moving " + suggestion.from + " to " + suggestion.to + ". This helper is only available in bot practice." : "No legal moves are available.");
   }
 
+  async function saveProfile(event) {
+    event.preventDefault();
+    if (!supabase || !user) return;
+    const username = profileUsername.trim().replace(/^@/,"");
+    const displayName = profileDisplayName.trim();
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+      setProfileMessage("Username must be 3–20 characters and use only letters, numbers, or underscores.");
+      return;
+    }
+    if (displayName.length > 24) {
+      setProfileMessage("Display name must be 24 characters or less.");
+      return;
+    }
+    setProfileMessage("Saving...");
+    const {data,error} = await supabase.from("profiles")
+      .update({username,display_name:displayName || null})
+      .eq("id",user.id)
+      .select("id,public_id,username,display_name,avatar_url,elo,peak_elo,wins,losses,draws,games_played,created_at")
+      .single();
+    if (error) {
+      setProfileMessage(error.code === "23505" ? "That username is already taken." : error.message);
+      return;
+    }
+    setProfile(data);
+    setProfileUsername(data.username || "");
+    setProfileDisplayName(data.display_name || "");
+    setProfileMessage("Profile saved.");
+  }
+
+  async function searchPeople(event) {
+    event.preventDefault();
+    if (!supabase) { setPeopleError("Supabase is not connected."); return; }
+    const term = peopleQuery.trim().replace(/[,%()]/g,"");
+    if (!term) { setPeopleResults([]); setPeopleError("Enter a username, display name, or player ID."); return; }
+    setPeopleLoading(true);
+    setPeopleError("");
+    let query = supabase.from("profiles")
+      .select("id,public_id,username,display_name,avatar_url,elo,wins,losses,draws,games_played")
+      .limit(30)
+      .order("public_id",{ascending:true});
+    if (/^\\d+$/.test(term)) query = query.eq("public_id",Number(term));
+    else query = query.or("username.ilike.%"+term+"%,display_name.ilike.%"+term+"%");
+    const {data,error} = await query;
+    setPeopleLoading(false);
+    if (error) { setPeopleError(error.message); return; }
+    setPeopleResults(data || []);
+    if (!data?.length) setPeopleError("No players found. Try another search.");
+  }
+
+  function openPlayer(publicId) {
+    const id = Number(publicId);
+    if (!Number.isSafeInteger(id) || id < 1) return;
+    setSelectedPlayerId(id);
+    setPageState("profile");
+    setPlayerError("");
+    const path = "/player/" + id;
+    if (window.location.pathname !== path) window.history.pushState({}, "", path);
+  }
+
   async function authSubmit(event) {
     event.preventDefault();
     if (!supabase) {
@@ -242,7 +405,7 @@ export default function App() {
   return <div className="shell">
     <header className="header">
       <button className="logo" onClick={() => setPage("home")}><span>♞</span> ChessGoated</button>
-      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("account")}>{user ? "Account" : "Sign in"}</button></nav>
+      <nav><button onClick={() => setPage("home")}>Home</button><button onClick={() => setPage("bots")}>Play bots</button><button onClick={() => setPage("live")}>Live games</button><button onClick={() => setPage("players")}>Players</button><button onClick={() => setPage("leaderboard")}>Leaderboard</button><button onClick={() => setPage("tutorial")}>Tutorial</button><button onClick={() => setPage("account")}>{user ? "Account" : "Sign in"}</button></nav>
     </header>
     <main>
       {page === "tutorial" && <section className="panel tutorial">
@@ -300,7 +463,90 @@ export default function App() {
           </div>
         </div>
       </section>}
-      {page === "account" && <section className="panel account"><div className="eyebrow">CHESSGOATED ACCOUNT</div><h1>{user?"You're signed in":authMode==="signin"?"Welcome back":"Create an account"}</h1>{user ? <><p className="lead">{user.email}</p><button className="secondary" onClick={() => supabase?.auth.signOut()}>Sign out</button></> : <><p className="lead">Accounts will use the separate ChessGoated Supabase project.</p><form onSubmit={authSubmit}><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Password<input type="password" minLength="6" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="primary full">Continue</button></form><button className="text-button" onClick={() => setAuthMode(authMode==="signin"?"signup":"signin")}>{authMode==="signin"?"Need an account? Sign up":"Already registered? Sign in"}</button>{authMessage&&<p className="status">{authMessage}</p>}{!supabase&&<p className="status">Supabase keys have not been added yet.</p>}</>}</section>}
+      {page === "account" && <section className="wide account-page">
+        <div className="eyebrow">CHESSGOATED ACCOUNT</div>
+        {!user ? <div className="panel account auth-panel">
+          <h1>{authMode==="signin"?"Welcome back":"Create an account"}</h1>
+          <p className="lead">Sign in to save your profile and follow your chess progress.</p>
+          <form onSubmit={authSubmit}>
+            <label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="email"/></label>
+            <label>Password<input type="password" minLength="6" value={password} onChange={e=>setPassword(e.target.value)} required autoComplete={authMode==="signin"?"current-password":"new-password"}/></label>
+            <button className="primary full">{authMode==="signin"?"Sign in":"Create account"}</button>
+          </form>
+          <button className="text-button" onClick={() => {setAuthMessage("");setAuthMode(authMode==="signin"?"signup":"signin");}}>{authMode==="signin"?"Need an account? Sign up":"Already registered? Sign in"}</button>
+          {authMessage&&<p className="status">{authMessage}</p>}
+          {!supabase&&<p className="status">Supabase keys have not been added yet.</p>}
+        </div> : <>
+          {profileLoading ? <p className="muted">Loading your account...</p> : profile && <>
+            <div className="account-overview">
+              <div className="account-identity">
+                <div className="account-avatar">{(profile.display_name||profile.username||user.email||"P").slice(0,1).toUpperCase()}</div>
+                <div><h1>{profile.display_name || profile.username || "Your chess profile"}</h1><p>@{profile.username || "choose-a-username"} · Player ID <strong>#{profile.public_id}</strong></p></div>
+              </div>
+              <div className="account-stats">
+                <div><strong>{profile.elo}</strong><span>Rating</span></div><div><strong>{profile.wins}</strong><span>Wins</span></div><div><strong>{profile.games_played}</strong><span>Games</span></div><div><strong>{profile.peak_elo}</strong><span>Peak rating</span></div>
+              </div>
+              <div className="account-actions"><button className="secondary" onClick={()=>openPlayer(profile.public_id)}>View public profile</button><button className="text-button" onClick={() => supabase?.auth.signOut()}>Sign out</button></div>
+            </div>
+            <div className="account-edit">
+              <div><div className="eyebrow">PROFILE SETTINGS</div><h2>Edit your profile</h2><p className="muted">Your numeric Player ID never changes. Your username can be updated here.</p></div>
+              <form onSubmit={saveProfile}>
+                <label>Username<input value={profileUsername} onChange={e=>setProfileUsername(e.target.value)} minLength="3" maxLength="20" pattern="[A-Za-z0-9_]{3,20}" required/></label>
+                <label>Display name<input value={profileDisplayName} onChange={e=>setProfileDisplayName(e.target.value)} maxLength="24" placeholder="How your name appears"/></label>
+                <button className="primary">Save profile</button>
+              </form>
+              {profileMessage&&<p className="status">{profileMessage}</p>}
+            </div>
+          </>}
+          {!profile && !profileLoading && <p className="status">{profileMessage || "Your profile could not be loaded."}</p>}
+        </>}
+      </section>}
+      {page === "players" && <section className="wide players-page">
+        <div className="eyebrow">CHESSGOATED COMMUNITY</div><h1>Find players</h1>
+        <p className="lead">Search by username, display name, or numeric Player ID.</p>
+        <form className="people-search" onSubmit={searchPeople}>
+          <input value={peopleQuery} onChange={e=>setPeopleQuery(e.target.value)} placeholder="Search players or enter an ID..." aria-label="Search players"/>
+          <button className="primary">Search</button>
+        </form>
+        {peopleLoading&&<p className="muted">Searching...</p>}
+        {peopleError&&<p className="status">{peopleError}</p>}
+        <div className="people-results">
+          {peopleResults.map(player=><button className="person-card" key={player.id} onClick={()=>openPlayer(player.public_id)}>
+            <span className="player-avatar">{(player.display_name||player.username||"P").slice(0,1).toUpperCase()}</span>
+            <span className="person-main"><strong>{player.display_name||player.username||"ChessGoated player"}</strong><small>@{player.username||"no-username"} · ID #{player.public_id}</small></span>
+            <span className="person-rating">{player.elo??0} ELO</span><span className="person-arrow">→</span>
+          </button>)}
+        </div>
+      </section>}
+      {page === "profile" && <section className="wide player-page">
+        {playerLoading ? <p className="muted">Loading player profile...</p> : viewedPlayer ? <>
+          <div className="player-profile-head">
+            <div className="account-avatar">{(viewedPlayer.display_name||viewedPlayer.username||"P").slice(0,1).toUpperCase()}</div>
+            <div className="player-profile-title"><div className="eyebrow">PLAYER PROFILE · ID #{viewedPlayer.public_id}</div><h1>{viewedPlayer.display_name||viewedPlayer.username||"ChessGoated player"}</h1><p className="lead">@{viewedPlayer.username||"no-username"}</p></div>
+            <button className="secondary" onClick={()=>setPage("players")}>Back to players</button>
+          </div>
+          <div className="profile-stat-grid">
+            <div><strong>{viewedPlayer.elo}</strong><span>Rating</span></div><div><strong>{viewedPlayer.peak_elo}</strong><span>Peak rating</span></div><div><strong>{viewedPlayer.wins}</strong><span>Wins</span></div><div><strong>{viewedPlayer.losses}</strong><span>Losses</span></div><div><strong>{viewedPlayer.draws}</strong><span>Draws</span></div><div><strong>{viewedPlayer.games_played}</strong><span>Ranked games</span></div>
+          </div>
+          <div className="profile-history">
+            <div><div className="eyebrow">MATCH RECORD</div><h2>Recent ranked games</h2></div>
+            {playerMatches.length===0 ? <p className="muted">No ranked games have been recorded for this player yet.</p> : <div className="history-list">{playerMatches.map(match=>{
+              const isWhite=match.white_user_id===viewedPlayer.id;
+              const won=(isWhite&&match.result==="1-0")||(!isWhite&&match.result==="0-1");
+              const drawn=match.result==="1/2-1/2";
+              return <article className="history-item" key={match.id}>
+                <div><strong>vs {match.opponentName}</strong><small>{match.opponentPublicId ? "Player ID #"+match.opponentPublicId : "Opponent"} · {new Date(match.created_at).toLocaleDateString()}</small></div>
+                <span className={drawn?"draw-result":won?"win-result":"loss-result"}>{drawn?"Draw":won?"Win":"Loss"}</span>
+                <details><summary>PGN</summary><code>{match.pgn||"No move record saved."}</code></details>
+              </article>;
+            })}</div>}
+          </div>
+          {user?.id===viewedPlayer.id&&<div className="profile-history">
+            <div><div className="eyebrow">PRACTICE RECORD</div><h2>Bot games</h2></div>
+            {playerBotGames.length===0?<p className="muted">No saved bot games yet.</p>:<div className="history-list">{playerBotGames.map(item=><article className="history-item" key={item.id}><div><strong>vs {item.opponent_type}</strong><small>{new Date(item.created_at).toLocaleDateString()} · {item.moves_count} half-moves</small></div><span>{item.result||"Completed"}</span><details><summary>PGN</summary><code>{item.pgn||"No move record saved."}</code></details></article>)}</div>}
+          </div>}
+        </> : <div className="panel"><h1>Player not found</h1><p className="muted">{playerError||"This Player ID doesn't exist."}</p><button className="primary" onClick={()=>setPage("players")}>Search players</button></div>}
+      </section>}
     </main>
     <footer>ChessGoated · Learn at your own pace</footer>
   </div>;
