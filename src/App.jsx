@@ -19,6 +19,12 @@ const bots = [
 ];
 const rankTiers = [{name:"Fresh Pawn",min:0},{name:"Board Walker",min:200},{name:"Fork Finder",min:400},{name:"Club Grinder",min:600},{name:"Tactical Threat",min:800},{name:"Candidate Master",min:1000},{name:"FIDE Master",min:1200},{name:"International Master",min:1400},{name:"Grandmaster",min:1600},{name:"Super GM",min:1800},{name:"Engine Killer",min:2000},{name:"4D Tactician",min:2200},{name:"Board Oracle",min:2400},{name:"Stockfish's Nightmare",min:2600},{name:"Chess Demigod",min:2800},{name:"The 64-Square Sovereign",min:3000},{name:"Omniscient Tactician",min:3200},{name:"Certified Goat",min:3400},{name:"isaac.. goated?",min:3600}];
 const getRank = elo => [...rankTiers].reverse().find(rank => (elo||0)>=rank.min) || rankTiers[0];
+const boardThemes = [
+  {name:"Classic Wood",min:0,rank:"Fresh Pawn"},
+  {name:"Obsidian & Gold",min:1600,rank:"Grandmaster"},
+  {name:"Neon Cyber",min:2600,rank:"GM +5 · Stockfish's Nightmare"},
+  {name:"Master of Chess",min:3200,rank:"GM +8 · Omniscient Tactician"}
+];
 const randomBotNames = ["KnightRider_42","PawnStorm","BishopBop","RookRocket","CheckmateMilo","QueenOfChaos","ForkWizard","CastleCrusher","PixelPawn","EnPassantEnjoyer","BlunderBuddy","SilentKnight","Goatling","TheLastRook","MangoKnight","CloudBishop","TurboPawn","MysteryRook","CometQueen","TinyGrandmaster"];
 const arcadeModes = [
   {name:"Glitch / Patch Notes Chess",group:"Solo chaos",players:"2",description:"Every four rounds, a silly rule modifier changes the board for two turns."},
@@ -726,6 +732,7 @@ export default function App() {
                 <div><strong>{profile.elo}</strong><span>Rating</span></div><div><strong>{getRank(profile.elo||0).name}</strong><span>Goat rank</span></div><div><strong>{profile.wins}</strong><span>Wins</span></div><div><strong>{profile.games_played}</strong><span>Games</span></div><div><strong>{profile.peak_elo}</strong><span>Peak rating</span></div>
               </div>
               <div className="account-actions"><button className="secondary" onClick={()=>openPlayer(profile.public_id)}>View public profile</button><button className="text-button" onClick={() => supabase?.auth.signOut()}>Sign out</button></div>
+            <div className="board-theme-unlocks"><div><div className="eyebrow">BOARD COLLECTION</div><h2>Board themes</h2><p className="muted">Unlock themes by climbing the Goat ranks.</p></div><div className="theme-unlock-grid">{boardThemes.map(theme=><article key={theme.name} className={profile.elo>=theme.min?"theme-unlocked":"theme-locked"}><strong>{theme.name}</strong><span>{profile.elo>=theme.min?"Unlocked":"Locked"} · {theme.rank}</span></article>)}</div></div>
             </div>
             <div className="account-edit">
               <div><div className="eyebrow">PROFILE SETTINGS</div><h2>Edit your profile</h2><p className="muted">Your numeric Player ID never changes. Your username can be updated here.</p></div>
